@@ -18,6 +18,9 @@ package com.softsynth.ksyn.unitgen
 
 import com.softsynth.ksyn.data.FloatSample
 import com.softsynth.ksyn.ports.UnitInputPort
+import kotlin.math.min
+
+private const val MAX_DURATION = 4.0
 
 /**
  * A [GrainFarm] that uses a [FloatSample] as source material. Use a ramp or fader to move
@@ -40,6 +43,11 @@ class SampleGrains : GrainFarm() {
     private var sample: FloatSample? = null
 
     init {
+        // Playing sample grains backwards sounds cool.
+        rate.setup(-2.0, 1.0, 2.0)
+        // Longer grains are nice for samples because then we can hear recognizable audio.
+        duration.setup(0.001, 0.050, MAX_DURATION)
+
         addPort(position)
         addPort(positionRange)
         position.setup(-1.0, 0.0, 1.0)
@@ -68,6 +76,7 @@ class SampleGrains : GrainFarm() {
 
     fun setSample(sample: FloatSample?) {
         this.sample = sample
+        duration.maximum = min(MAX_DURATION, ((sample?.numFrames ?: 0) / frameRate)).toFloat()
     }
 
     fun getSample(): FloatSample? = sample

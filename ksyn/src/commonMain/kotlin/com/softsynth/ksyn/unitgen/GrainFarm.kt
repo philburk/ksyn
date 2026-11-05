@@ -49,6 +49,7 @@ open class GrainFarm : UnitGenerator(), UnitSource {
     val amplitude = UnitInputPort("Amplitude")
     val amplitudeRange = UnitInputPort("AmplitudeRange")
     val density = UnitInputPort("Density")
+    /** Median Duration in seconds for each grain. */
     val duration = UnitInputPort("Duration")
     /** finalDuration = duration += duration * durationRange * randomNegativeOneToOne */
     val durationRange = UnitInputPort("DurationRange")
