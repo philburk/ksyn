@@ -10,7 +10,7 @@ plugins {
 group = "com.softsynth.ksyn"
 // The version numbers here should match the version in KSyn.kt
 // and in ksyn-compose/build.gradle.kts.
-version = "1.3.4"
+version = "1.3.5"
 
 kotlin {
     jvmToolchain(17)
