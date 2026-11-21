@@ -25,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,6 +41,7 @@ import com.softsynth.ksyn.compose.UnitGeneratorFaders
 import com.softsynth.ksyn.instruments.KSynInstrumentLibrary
 import com.softsynth.ksyn.shared.time.TimeStamp
 import com.softsynth.ksyn.unitgen.LineOut
+import com.softsynth.ksyn.voices.Articulation
 import com.softsynth.ksyn.voices.PitchedVoice
 import com.softsynth.ksyn.voices.VoiceDescription
 import com.softsynth.ksyn.voices.PolyphonicInstrument
@@ -55,6 +57,8 @@ class KSynInstrumentsPlayer : KSynPlayable() {
     var voices: Array<PitchedVoice>? = null
 
     var activeInstrumentIndex by mutableStateOf(0)
+    var activeArticulation by mutableStateOf(Articulation.NORMAL)
+    var baseMidiNote by mutableIntStateOf(48)
     
     // Store the selected preset index for each voice so it isn't lost when switching instruments
     val activePresetIndices = mutableStateListOf<Int>().apply {
@@ -101,7 +105,9 @@ class KSynInstrumentsPlayer : KSynPlayable() {
             voice
         }
         voices = newVoices
-        polyphonicInstrument = PolyphonicInstrument(synth, newVoices)
+        val instrument = PolyphonicInstrument(synth, newVoices)
+        instrument.usePreset(activePresetIndex)
+        polyphonicInstrument = instrument
 
         val outputPort = polyphonicInstrument!!.getOutputPort()
         val numParts = outputPort.numParts
@@ -190,7 +196,7 @@ class KSynInstrumentsScreen : Screen {
                         }
                     }
 
-                    Column(modifier = Modifier.weight(1f).padding(start = 8.dp)) {
+                    Column(modifier = Modifier.weight(1f).padding(horizontal = 4.dp)) {
                         Text("Select Preset", style = MaterialTheme.typography.titleMedium)
                         var presetMenuExpanded by remember { mutableStateOf(false) }
                         val presetNames = player.activeVoiceDesc.presetNames
@@ -231,22 +237,76 @@ class KSynInstrumentsScreen : Screen {
                             }
                         }
                     }
+
+                    Column(modifier = Modifier.weight(1f).padding(start = 8.dp)) {
+                        Text("Articulation", style = MaterialTheme.typography.titleMedium)
+                        var articulationMenuExpanded by remember { mutableStateOf(false) }
+
+                        ExposedDropdownMenuBox(
+                            expanded = articulationMenuExpanded,
+                            onExpandedChange = { articulationMenuExpanded = !articulationMenuExpanded }
+                        ) {
+                            TextField(
+                                readOnly = true,
+                                value = player.activeArticulation.displayName,
+                                onValueChange = {},
+                                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = articulationMenuExpanded) },
+                                colors = ExposedDropdownMenuDefaults.textFieldColors(),
+                                modifier = Modifier.menuAnchor().fillMaxWidth()
+                            )
+                            ExposedDropdownMenu(
+                                expanded = articulationMenuExpanded,
+                                onDismissRequest = { articulationMenuExpanded = false }
+                            ) {
+                                Articulation.entries.forEach { articulation ->
+                                    DropdownMenuItem(
+                                        text = { Text(articulation.displayName) },
+                                        onClick = {
+                                            player.activeArticulation = articulation
+                                            articulationMenuExpanded = false
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
                 
-                Spacer(modifier = Modifier.height(16.dp))
-                
+                Spacer(modifier = Modifier.height(12.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    val octave = (player.baseMidiNote / 12) - 1
+                    Button(onClick = {
+                        player.baseMidiNote = (player.baseMidiNote - 12).coerceAtLeast(12)
+                    }) { Text("Oct -") }
+                    Text(
+                        "Base: C$octave (MIDI ${player.baseMidiNote})",
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    Button(onClick = {
+                        player.baseMidiNote = (player.baseMidiNote + 12).coerceAtMost(72)
+                    }) { Text("Oct +") }
+                }
+
                 // Keyboard Input
                 BlackWhiteKeyboard(
                     modifier = Modifier
                         .widthIn(min = 300.dp, max = 800.dp)
                         .heightIn(min = 80.dp, max = 200.dp)
                         .align(Alignment.CenterHorizontally),
+                    startingNote = player.baseMidiNote,
                     onKeyDown = { noteNumber ->
                         player.polyphonicInstrument?.noteOn(
                             noteNumber,
                             pitch = noteNumber.toDouble(),
                             amplitude = 0.5,
-                            timeStamp = TimeStamp(player.synth.currentTime)
+                            timeStamp = TimeStamp(player.synth.currentTime),
+                            articulation = player.activeArticulation
                         )
                     },
                     onKeyUp = { noteNumber ->

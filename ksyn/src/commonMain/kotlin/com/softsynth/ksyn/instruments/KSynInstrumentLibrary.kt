@@ -26,13 +26,14 @@ import com.softsynth.ksyn.voices.VoiceDescription
  */
 object KSynInstrumentLibrary : InstrumentLibrary {
     private val descriptions = arrayOf(
-        WaveShapingVoice.getVoiceDescription(),
-        SubtractiveSynthVoice.getVoiceDescription(),
-        DualOscillatorSynthVoice.getVoiceDescription(),
-        NoiseHit.getVoiceDescription(),
+        BowedStringVoice.getVoiceDescription(),
         DrumWoodFM.getVoiceDescription(),
+        DualOscillatorSynthVoice.getVoiceDescription(),
         MinimalSawVoice.getVoiceDescription(),
+        NoiseHit.getVoiceDescription(),
         PanningSaw.getVoiceDescription(),
+        SubtractiveSynthVoice.getVoiceDescription(),
+        WaveShapingVoice.getVoiceDescription(),
     )
 
     override val voiceDescriptions: Array<VoiceDescription>

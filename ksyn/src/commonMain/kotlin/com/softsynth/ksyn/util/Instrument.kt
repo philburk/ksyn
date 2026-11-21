@@ -17,6 +17,7 @@
 package com.softsynth.ksyn.util
 
 import com.softsynth.ksyn.shared.time.TimeStamp
+import com.softsynth.ksyn.voices.Articulation
 
 /**
  * A note player that references one or more voices by a noteNumber. This is similar to the MIDI
@@ -29,6 +30,20 @@ interface Instrument {
     fun usePreset(presetIndex: Int, timeStamp: TimeStamp? = null)
 
     fun noteOn(tag: Int, frequency: Double, amplitude: Double, timeStamp: TimeStamp? = null)
+
+    /**
+     * Trigger a note with an explicit [articulation].
+     * Instruments that do not handle articulations ignore it by default.
+     */
+    fun noteOn(
+        tag: Int,
+        frequency: Double,
+        amplitude: Double,
+        timeStamp: TimeStamp?,
+        articulation: Articulation,
+    ) {
+        noteOn(tag, frequency, amplitude, timeStamp)
+    }
 
     fun noteOff(tag: Int, timeStamp: TimeStamp? = null)
 

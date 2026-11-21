@@ -143,7 +143,7 @@ class ModalBody(
         addPort(bodyMix, "BodyMix")
         addPort(output, "Output")
 
-        bodySize.setup(0.4, 1.0, 4.0)
+        bodySize.setup(0.4, 1.0, 6.0)
         resonance.setup(0.2, 1.0, 3.0)
         bodyMix.setup(0.0, 0.75, 1.0)
     }
@@ -151,7 +151,7 @@ class ModalBody(
     override fun getOutputPort(): UnitOutputPort = output
 
     companion object {
-        private const val BASE_LOWPASS_FREQUENCY = 10500.0
+        private const val BASE_LOWPASS_FREQUENCY = 12000.0
         private const val BODY_GAIN = 2.8
         private const val BUTTERWORTH_Q = 0.70710678
 

@@ -22,6 +22,19 @@ interface PitchedVoice : UnitSource {
     fun noteOn(pitch: Double, amplitude: Double, timeStamp: TimeStamp)
 
     /**
+     * Play a note with an explicit musical [articulation].
+     * Voices that do not distinguish articulations default to [noteOn] without articulation.
+     */
+    fun noteOn(
+        pitch: Double,
+        amplitude: Double,
+        timeStamp: TimeStamp,
+        articulation: Articulation,
+    ) {
+        noteOn(pitch, amplitude, timeStamp)
+    }
+
+    /**
      * This is the equivalent of releasing a key on a piano.
      * The sound should continue and finish on its own.
      *

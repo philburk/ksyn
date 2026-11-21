@@ -169,10 +169,34 @@ open class PolyphonicInstrument(val synth: Synthesizer, val voices: Array<Pitche
     }
 
     override fun noteOn(tag: Int, pitch: Double, amplitude: Double, timeStamp: TimeStamp?) {
+        triggerNoteOn(tag, pitch, amplitude, timeStamp, null)
+    }
+
+    override fun noteOn(
+        tag: Int,
+        pitch: Double,
+        amplitude: Double,
+        timeStamp: TimeStamp?,
+        articulation: Articulation,
+    ) {
+        triggerNoteOn(tag, pitch, amplitude, timeStamp, articulation)
+    }
+
+    private fun triggerNoteOn(
+        tag: Int,
+        pitch: Double,
+        amplitude: Double,
+        timeStamp: TimeStamp?,
+        articulation: Articulation?,
+    ) {
         synth.queueCommand {
             val voice = voiceAllocator.on(tag)
             val ts: TimeStamp = (timeStamp ?: synth.currentTime) as TimeStamp
-            voice.noteOn(pitch, amplitude, ts)
+            if (articulation != null) {
+                voice.noteOn(pitch, amplitude, ts, articulation)
+            } else {
+                voice.noteOn(pitch, amplitude, ts)
+            }
             voice.setPort("Range", 0.7.toSample(), ts)
         }
     }
