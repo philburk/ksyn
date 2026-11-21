@@ -16,6 +16,7 @@ class TestSupportsAutoDisable {
         FixedStringResonator(),
         VariableStringResonator(),
         FilterComb(),
+        BowedString(),
     )
 
     @Test
