@@ -108,4 +108,26 @@ class TestOnOffAllocator {
         assertFalse(allocator.isOn(10))
         assertFalse(allocator.isOn(20))
     }
+
+    @Test
+    fun testStringZoneAllocatorByPitchAndMonophonicTakeover() {
+        val strings = arrayOf("G3_String", "D4_String", "A4_String", "E5_String")
+        val violinTuning = doubleArrayOf(55.0, 62.0, 69.0, 76.0)
+        val allocator = StringZoneAllocator(strings, violinTuning)
+
+        // Notes in each string's zone map to that specific string.
+        assertEquals("G3_String", allocator.on(tag = 1, pitch = 55.0)) // G3
+        assertEquals("G3_String", allocator.on(tag = 2, pitch = 60.0)) // C4 -> still on G string
+        assertEquals("D4_String", allocator.on(tag = 3, pitch = 62.0)) // D4
+        assertEquals("A4_String", allocator.on(tag = 4, pitch = 71.0)) // B4
+        assertEquals("E5_String", allocator.on(tag = 5, pitch = 80.0)) // G#5
+
+        // Tag 2 took over G3_String from Tag 1 (monophonic per string).
+        assertFalse(allocator.isOn(1), "Earlier note on same string should be superseded")
+        assertTrue(allocator.isOn(2), "Newer note on same string should be active")
+        assertNull(allocator.off(1), "Releasing superseded note tag should be ignored")
+        assertTrue(allocator.isOn(2), "Active note on string should remain on")
+        assertEquals("G3_String", allocator.off(2))
+        assertFalse(allocator.isOn(2))
+    }
 }

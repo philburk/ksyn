@@ -16,6 +16,7 @@
 
 package com.softsynth.ksyn.instruments
 
+import com.softsynth.ksyn.Synthesizer
 import com.softsynth.ksyn.data.FloatSample
 import com.softsynth.ksyn.dsp.OnePoleLowPass
 import com.softsynth.ksyn.ports.UnitInputPort
@@ -25,13 +26,13 @@ import com.softsynth.ksyn.unitgen.BowedString
 import com.softsynth.ksyn.unitgen.Circuit
 import com.softsynth.ksyn.unitgen.EnvelopeDAHDSR
 import com.softsynth.ksyn.unitgen.FixedRateMonoReader
-import com.softsynth.ksyn.unitgen.ModalBody
 import com.softsynth.ksyn.unitgen.Multiply
 import com.softsynth.ksyn.unitgen.PassThrough
 import com.softsynth.ksyn.unitgen.PitchToFrequency
 import com.softsynth.ksyn.util.PseudoRandom
 import com.softsynth.ksyn.voices.Articulation
 import com.softsynth.ksyn.voices.PitchedVoice
+import com.softsynth.ksyn.voices.PolyphonicInstrument
 import com.softsynth.ksyn.voices.VoiceDescription
 import com.softsynth.math.AudioMath
 import kotlin.math.PI
@@ -39,15 +40,18 @@ import kotlin.math.abs
 import kotlin.math.cos
 
 /**
- * Physical-modeling bowed string voice combining [BowedString] and [ModalBody],
+ * Physical-modeling bowed string voice using a [BowedString] digital waveguide,
  * with [EnvelopeDAHDSR] envelopes shaping bow velocity and bow pressure according
  * to the requested [Articulation].
  *
- * Presets model the Violin, Viola, Cello, and Double Bass.
+ * This voice models a single string without an acoustic body resonator. When assembled
+ * into a [BowedStringInstrument] (via [getVoiceDescription] / [BowedStringInstrument]),
+ * multiple [BowedStringVoice] instances share a single [com.softsynth.ksyn.unitgen.ModalBody]
+ * just like the four strings of a real violin, viola, cello, or double bass.
  */
 class BowedStringVoice : Circuit(), PitchedVoice {
 
-    private data class StringPreset(
+    internal data class StringPreset(
         val name: String,
         val bodySize: Double,
         val brightness: Double,
@@ -56,22 +60,17 @@ class BowedStringVoice : Circuit(), PitchedVoice {
         val resonance: Double,
         val bodyMix: Double,
         val attackScale: Double,
+        val openStringPitches: DoubleArray,
     )
 
     private val p2f = PitchToFrequency()
-    private val frequencyScaler = Multiply()
     private val bowVelocityEnv = EnvelopeDAHDSR()
     private val bowPressureEnv = EnvelopeDAHDSR()
     private val pluckReader = FixedRateMonoReader()
     private val dampReader = FixedRateMonoReader()
     private val brightnessControl = PassThrough()
     private val brightnessMuteScaler = Multiply()
-    private val resonanceControl = PassThrough()
-    private val resonanceMuteScaler = Multiply()
-    private val bodyMixControl = PassThrough()
-    private val bodyMixMuteScaler = Multiply()
     private val bowedString = BowedString(minFrequency = MIN_FREQUENCY)
-    private val modalBody = ModalBody()
     private val outputGain = Multiply()
 
     // Pre-allocated pizzicato resources to avoid heap allocations on the audio thread.
@@ -84,37 +83,29 @@ class BowedStringVoice : Circuit(), PitchedVoice {
     private var dampSampleFrameRate = -1.0
     private var dampSampleFrames = 0
 
+    private var notePitch: Double = 60.0
+    private var notePitchBend: Double = 0.0
+
     val pitch: UnitInputPort
-    val pitchModulation: UnitInputPort
     val amplitude: UnitInputPort
     val bowPosition: UnitInputPort
     val decay: UnitInputPort
     val brightness: UnitInputPort
-    val bodySize: UnitInputPort
-    val resonance: UnitInputPort
-    val bodyMix: UnitInputPort
 
     private var activePreset = PRESETS[0]
 
     init {
         add(p2f)
-        add(frequencyScaler)
         add(bowVelocityEnv)
         add(bowPressureEnv)
         add(pluckReader)
         add(dampReader)
         add(brightnessControl)
         add(brightnessMuteScaler)
-        add(resonanceControl)
-        add(resonanceMuteScaler)
-        add(bodyMixControl)
-        add(bodyMixMuteScaler)
         add(bowedString)
-        add(modalBody)
         add(outputGain)
 
-        p2f.output.connect(frequencyScaler.inputA)
-        frequencyScaler.output.connect(bowedString.frequency)
+        p2f.output.connect(bowedString.frequency)
 
         bowVelocityEnv.output.connect(bowedString.bowVelocity)
         bowPressureEnv.output.connect(bowedString.bowPressure)
@@ -125,23 +116,11 @@ class BowedStringVoice : Circuit(), PitchedVoice {
         brightnessMuteScaler.inputB.set(1.0)
         brightnessMuteScaler.output.connect(bowedString.brightness)
 
-        resonanceControl.output.connect(resonanceMuteScaler.inputA)
-        resonanceMuteScaler.inputB.set(1.0)
-        resonanceMuteScaler.output.connect(modalBody.resonance)
-
-        bodyMixControl.output.connect(bodyMixMuteScaler.inputA)
-        bodyMixMuteScaler.inputB.set(1.0)
-        bodyMixMuteScaler.output.connect(modalBody.bodyMix)
-
-        bowedString.output.connect(modalBody.input)
-        modalBody.output.connect(outputGain.inputA)
+        bowedString.output.connect(outputGain.inputA)
 
         pitch = p2f.input
         pitch.isValueAdded = true
         addPort(pitch, "Pitch")
-
-        pitchModulation = frequencyScaler.inputB
-        addPort(pitchModulation, "PitchMod")
 
         amplitude = outputGain.inputB
         addPort(amplitude, "Amplitude")
@@ -156,19 +135,7 @@ class BowedStringVoice : Circuit(), PitchedVoice {
         brightness.setup(bowedString.brightness)
         addPort(brightness, "Brightness")
 
-        bodySize = modalBody.bodySize
-        addPort(bodySize, "BodySize")
-
-        resonance = resonanceControl.input
-        resonance.setup(modalBody.resonance)
-        addPort(resonance, "Resonance")
-
-        bodyMix = bodyMixControl.input
-        bodyMix.setup(modalBody.bodyMix)
-        addPort(bodyMix, "BodyMix")
-
         pitch.setup(0.0, 60.0, 128.0)
-        pitchModulation.setup(0.2, 1.0, 4.0)
         amplitude.setup(0.0, 0.8, 2.0)
 
         bowedString.setupAutoDisable(this)
@@ -188,8 +155,10 @@ class BowedStringVoice : Circuit(), PitchedVoice {
     ) {
         isEnabled = true
 
+        notePitch = pitch
+        notePitchBend = 0.0
         val clampedAmp = amplitude.coerceIn(0.0, 1.0)
-        p2f.input.set(pitch, timeStamp)
+        p2f.input.set(notePitch, timeStamp)
         val muteAmpScale = if (articulation == Articulation.MUTE) MUTE_AMPLITUDE_SCALE else 1.0
         this.amplitude.set((0.35 + (0.65 * clampedAmp)) * muteAmpScale, timeStamp)
 
@@ -202,6 +171,11 @@ class BowedStringVoice : Circuit(), PitchedVoice {
         }
     }
 
+    override fun setPitchBend(pitchBend: Double, timeStamp: TimeStamp) {
+        notePitchBend = pitchBend
+        p2f.input.set(notePitch + notePitchBend, timeStamp)
+    }
+
     override fun noteOff(timeStamp: TimeStamp) {
         bowVelocityEnv.input.off(timeStamp)
         bowPressureEnv.input.off(timeStamp)
@@ -209,8 +183,6 @@ class BowedStringVoice : Circuit(), PitchedVoice {
 
     private fun applyMuteOffset(isMuted: Boolean, timeStamp: TimeStamp) {
         brightnessMuteScaler.inputB.set(if (isMuted) MUTE_BRIGHTNESS_SCALE else 1.0, timeStamp)
-        resonanceMuteScaler.inputB.set(if (isMuted) MUTE_RESONANCE_SCALE else 1.0, timeStamp)
-        bodyMixMuteScaler.inputB.set(if (isMuted) MUTE_BODY_MIX_SCALE else 1.0, timeStamp)
     }
 
     private fun triggerBowedArticulation(
@@ -440,7 +412,9 @@ class BowedStringVoice : Circuit(), PitchedVoice {
             noiseScratch[n] = (pluckRandom.nextRandomDouble().toFloat() * 0.5f * window.toFloat())
         }
 
-        val combDelay = (bowPosition.get(0) * period).toInt().coerceAtLeast(1)
+        val posRaw = bowPosition.getValues()[0].toDouble()
+        val pos = if (posRaw > 0.0) posRaw.coerceIn(0.04, 0.5) else activePreset.bowPosition
+        val combDelay = (pos * period).toInt().coerceAtLeast(1)
         val rawLength = minOf(
             burstLength + combDelay + (period / 2),
             MAX_PLUCK_BUFFER_FRAMES - preDampFrames,
@@ -482,12 +456,9 @@ class BowedStringVoice : Circuit(), PitchedVoice {
     override fun usePreset(presetIndex: Int) {
         val preset = PRESETS[presetIndex % PRESETS.size]
         activePreset = preset
-        bodySize.set(preset.bodySize)
         brightness.set(preset.brightness)
         decay.set(preset.decay)
         bowPosition.set(preset.bowPosition)
-        resonance.set(preset.resonance)
-        bodyMix.set(preset.bodyMix)
     }
 
     companion object {
@@ -501,12 +472,24 @@ class BowedStringVoice : Circuit(), PitchedVoice {
         private const val MAX_BURST_NOISE_FRAMES = 256
         private const val MAX_PLUCK_BUFFER_FRAMES = MAX_PRE_DAMP_FRAMES + 4096
 
-        private const val MUTE_AMPLITUDE_SCALE = 0.70
-        private const val MUTE_BRIGHTNESS_SCALE = 0.45
-        private const val MUTE_RESONANCE_SCALE = 0.65
-        private const val MUTE_BODY_MIX_SCALE = 0.70
+        internal const val MUTE_AMPLITUDE_SCALE = 0.70
+        internal const val MUTE_BRIGHTNESS_SCALE = 0.45
+        internal const val MUTE_RESONANCE_SCALE = 0.65
+        internal const val MUTE_BODY_MIX_SCALE = 0.70
 
-        private val PRESETS = listOf(
+        /** Open string MIDI pitches for Violin: G3 (55), D4 (62), A4 (69), E5 (76). */
+        val VIOLIN_OPEN_STRINGS = doubleArrayOf(55.0, 62.0, 69.0, 76.0)
+
+        /** Open string MIDI pitches for Viola: C3 (48), G3 (55), D4 (62), A4 (69). */
+        val VIOLA_OPEN_STRINGS = doubleArrayOf(48.0, 55.0, 62.0, 69.0)
+
+        /** Open string MIDI pitches for Cello: C2 (36), G2 (43), D3 (50), A3 (57). */
+        val CELLO_OPEN_STRINGS = doubleArrayOf(36.0, 43.0, 50.0, 57.0)
+
+        /** Open string MIDI pitches for Double Bass: E1 (28), A1 (33), D2 (38), G2 (43). */
+        val DOUBLE_BASS_OPEN_STRINGS = doubleArrayOf(28.0, 33.0, 38.0, 43.0)
+
+        internal val PRESETS = listOf(
             StringPreset(
                 name = "Violin",
                 bodySize = 1.0,
@@ -516,6 +499,7 @@ class BowedStringVoice : Circuit(), PitchedVoice {
                 resonance = 1.0,
                 bodyMix = 0.75,
                 attackScale = 1.0,
+                openStringPitches = VIOLIN_OPEN_STRINGS,
             ),
             StringPreset(
                 name = "Viola",
@@ -526,6 +510,7 @@ class BowedStringVoice : Circuit(), PitchedVoice {
                 resonance = 1.0,
                 bodyMix = 0.75,
                 attackScale = 1.15,
+                openStringPitches = VIOLA_OPEN_STRINGS,
             ),
             StringPreset(
                 name = "Cello",
@@ -536,6 +521,7 @@ class BowedStringVoice : Circuit(), PitchedVoice {
                 resonance = 1.05,
                 bodyMix = 0.75,
                 attackScale = 1.40,
+                openStringPitches = CELLO_OPEN_STRINGS,
             ),
             StringPreset(
                 name = "DoubleBass",
@@ -546,6 +532,7 @@ class BowedStringVoice : Circuit(), PitchedVoice {
                 resonance = 1.10,
                 bodyMix = 0.75,
                 attackScale = 1.80,
+                openStringPitches = DOUBLE_BASS_OPEN_STRINGS,
             ),
         )
 
@@ -561,6 +548,13 @@ class BowedStringVoice : Circuit(), PitchedVoice {
         private val tags = arrayOf("physical", "strings", "bowed")
 
         override fun createPitchedVoice(): PitchedVoice = BowedStringVoice()
+
+        override fun createPolyphonicInstrument(
+            synth: Synthesizer,
+            numVoices: Int,
+        ): PolyphonicInstrument {
+            return BowedStringInstrument(synth = synth, numStrings = numVoices)
+        }
 
         override fun getTags(presetIndex: Int): Array<String> = tags
     }

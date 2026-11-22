@@ -128,8 +128,8 @@ class EnvelopeAttackDecay : UnitGate() {
     }
 
     fun export(circuit: Circuit, prefix: String) {
-        circuit.addPort(attack, prefix + attack.name)
-        circuit.addPort(decay, prefix + decay.name)
+        circuit.addPort(attack, prefix + "Attack")
+        circuit.addPort(decay, prefix + "Decay")
     }
 
     companion object {

@@ -162,7 +162,15 @@ open class PortBlockPart internal constructor(
 
     override fun pullData(frameCount: Long) {
         for (part in connections) {
-            part.unitBlockPort.unitGenerator?.pullData(frameCount)
+            var ugen = part.unitBlockPort.unitGenerator
+            while (ugen != null) {
+                if (!ugen.isEnabled) break
+                ugen = ugen.circuit
+            }
+            // Only pull if the unit and all enclosing circuits are enabled
+            if (ugen == null) {
+                part.unitBlockPort.unitGenerator?.pullData(frameCount)
+            }
         }
     }
 }

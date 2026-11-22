@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.Alignment
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -19,6 +20,7 @@ import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.runtime.Composable
@@ -54,7 +56,6 @@ class KSynInstrumentsPlayer : KSynPlayable() {
     val numVoices = 4
 
     var polyphonicInstrument: PolyphonicInstrument? = null
-    var voices: Array<PitchedVoice>? = null
 
     var activeInstrumentIndex by mutableStateOf(0)
     var activeArticulation by mutableStateOf(Articulation.NORMAL)
@@ -85,31 +86,20 @@ class KSynInstrumentsPlayer : KSynPlayable() {
     }
 
     fun updateRouting() {
-        // Disconnect all previous voice mappings to clear the lineOut
-        val currentVoices = voices
-        if (currentVoices != null) {
-            for (voice in currentVoices) {
-                val output = voice.getOutputPort()
-                output.disconnectAll()
-                synth.remove(voice.getUnitGenerator())
-            }
+        // Disconnect and remove previous PolyphonicInstrument from the synth
+        val previousInstrument = polyphonicInstrument
+        if (previousInstrument != null) {
+            previousInstrument.getOutputPort().disconnectAll()
+            synth.remove(previousInstrument)
         }
 
-        // Create a new PolyphonicInstrument
-        val newVoices = Array(numVoices) {
-            val voice = activeVoiceDesc.createPitchedVoice()
-            val voiceGen = voice.getUnitGenerator()
-            synth.add(voiceGen)
-            val ampPort = voiceGen.getPortByName("Amplitude") as? com.softsynth.ksyn.ports.UnitInputPort
-            ampPort?.set(0.1)
-            voice
-        }
-        voices = newVoices
-        val instrument = PolyphonicInstrument(synth, newVoices)
+        // Create a new PolyphonicInstrument from the VoiceDescription
+        val instrument = activeVoiceDesc.createPolyphonicInstrument(synth, numVoices)
+        synth.add(instrument)
         instrument.usePreset(activePresetIndex)
         polyphonicInstrument = instrument
 
-        val outputPort = polyphonicInstrument!!.getOutputPort()
+        val outputPort = instrument.getOutputPort()
         val numParts = outputPort.numParts
         if (numParts == 1) {
             // Mono: Connect output 0 to both left and right
@@ -271,7 +261,32 @@ class KSynInstrumentsScreen : Screen {
                         }
                     }
                 }
-                
+
+                val tags = player.activeVoiceDesc.getTags(player.activePresetIndex)
+                if (tags.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("Tags:", style = MaterialTheme.typography.bodySmall)
+                        for (tag in tags) {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.secondaryContainer,
+                            ) {
+                                Text(
+                                    text = tag,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+
                 Spacer(modifier = Modifier.height(12.dp))
 
                 Row(

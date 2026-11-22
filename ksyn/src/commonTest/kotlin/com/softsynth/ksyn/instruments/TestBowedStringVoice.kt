@@ -21,6 +21,8 @@ import com.softsynth.ksyn.Synthesizer
 import com.softsynth.ksyn.engine.SynthesisEngine
 import com.softsynth.ksyn.ports.UnitInputPort
 import com.softsynth.ksyn.shared.time.TimeStamp
+import com.softsynth.ksyn.unitgen.PlateReverb
+import com.softsynth.ksyn.unitgen.TriangleOscillator
 import com.softsynth.ksyn.unitgen.UnitGenerator
 import com.softsynth.ksyn.voices.Articulation
 import com.softsynth.ksyn.voices.PitchedVoice
@@ -31,12 +33,14 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 class TestBowedStringVoice {
 
-    private class Recorder : UnitGenerator() {
-        val input = UnitInputPort("Input")
+    private class Recorder(numParts: Int = 1) : UnitGenerator() {
+        val input = UnitInputPort(numParts, "Input")
         val samples = ArrayList<Float>()
 
         init {
@@ -44,7 +48,7 @@ class TestBowedStringVoice {
         }
 
         override fun generate() {
-            val values = input.getValues()
+            val values = input.getValues(0)
             for (i in 0 until Synthesizer.FRAMES_PER_BLOCK) {
                 val v = values[i]
                 assertTrue(v.isFinite(), "Sample must stay finite")
@@ -71,20 +75,32 @@ class TestBowedStringVoice {
     }
 
     @Test
-    fun testAllPresetsSpeakAndAutoDisable() {
+    fun testPureVoiceHasNoModalBodyPorts() {
+        val voice = BowedStringVoice()
+        assertNull(voice.getPortByName("BodySize"), "BowedStringVoice should not contain a ModalBody")
+        assertNull(voice.getPortByName("Resonance"), "BowedStringVoice should not contain a ModalBody")
+        assertNull(voice.getPortByName("BodyMix"), "BowedStringVoice should not contain a ModalBody")
+        assertNotNull(voice.getPortByName("BowPosition"))
+        assertNotNull(voice.getPortByName("Decay"))
+        assertNotNull(voice.getPortByName("Brightness"))
+    }
+
+    @Test
+    fun testAllPresetsSpeakAndAutoDisableOnBowedStringInstrument() {
         val testNotes = listOf(69.0, 57.0, 48.0, 36.0) // Violin, Viola, Cello, DoubleBass
         for (presetIndex in 0 until BowedStringVoice.presetNames.size) {
             val engine = KSyn.createSynthesizer() as SynthesisEngine
-            val voice = BowedStringVoice()
+            engine.start()
+            val instrument = BowedStringInstrument(engine, numStrings = 1)
             val recorder = Recorder()
 
-            engine.add(voice)
+            engine.add(instrument)
             engine.add(recorder)
-            voice.getOutputPort().connect(recorder.input)
-            voice.usePreset(presetIndex)
+            instrument.getOutputPort().connect(recorder.input)
+            instrument.usePreset(presetIndex)
             recorder.start()
 
-            voice.noteOn(testNotes[presetIndex], 0.6, TimeStamp(engine.currentTime), Articulation.TENUTO)
+            instrument.noteOn(60, testNotes[presetIndex], 0.6, TimeStamp(engine.currentTime), Articulation.TENUTO)
             advance(engine, 0.4)
             val activeRms = rms(recorder.samples, recorder.samples.size / 2, recorder.samples.size)
             assertTrue(
@@ -92,13 +108,17 @@ class TestBowedStringVoice {
                 "Preset ${BowedStringVoice.presetNames[presetIndex]} should sound cleanly, got RMS $activeRms"
             )
 
-            voice.noteOff(TimeStamp(engine.currentTime))
-            // Use short decay to verify auto-disable completes cleanly.
-            voice.decay.set(0.05)
+            instrument.noteOff(60, TimeStamp(engine.currentTime))
+            // Use short decay to verify string voice auto-disable completes cleanly.
+            instrument.decay.set(0.05)
             advance(engine, 0.8)
             assertFalse(
-                voice.isEnabled,
-                "Preset ${BowedStringVoice.presetNames[presetIndex]} should auto-disable after noteOff"
+                instrument.stringVoices[0].isEnabled,
+                "String voice for preset ${BowedStringVoice.presetNames[presetIndex]} should auto-disable after noteOff"
+            )
+            assertTrue(
+                instrument.modalBody.isEnabled,
+                "Shared ModalBody should remain enabled while inactive string voices auto-disable"
             )
             engine.stop()
         }
@@ -108,17 +128,20 @@ class TestBowedStringVoice {
     fun testArticulationsBehavior() {
         fun renderArticulation(articulation: Articulation, seconds: Double, noteOffAt: Double? = null): List<Float> {
             val engine = KSyn.createSynthesizer() as SynthesisEngine
-            val voice = BowedStringVoice()
+            engine.start()
+            val instrument = BowedStringInstrument(engine, numStrings = 1)
+            // Set master amplitude to 1.0 to match single-voice direct output gain.
+            instrument.amplitude.set(1.0)
             val recorder = Recorder()
-            engine.add(voice)
+            engine.add(instrument)
             engine.add(recorder)
-            voice.getOutputPort().connect(recorder.input)
+            instrument.getOutputPort().connect(recorder.input)
             recorder.start()
 
-            voice.noteOn(62.0, 0.6, TimeStamp(engine.currentTime), articulation)
+            instrument.noteOn(62, 62.0, 0.6, TimeStamp(engine.currentTime), articulation)
             if (noteOffAt != null && noteOffAt < seconds) {
                 advance(engine, noteOffAt)
-                voice.noteOff(TimeStamp(engine.currentTime))
+                instrument.noteOff(62, TimeStamp(engine.currentTime))
                 advance(engine, seconds - noteOffAt)
             } else {
                 advance(engine, seconds)
@@ -194,26 +217,133 @@ class TestBowedStringVoice {
     }
 
     @Test
-    fun testLibraryRegistrationAndPolyphonicArticulationBackwardsCompat() {
+    fun testFourStringsShareSingleModalBodyAndPitchZones() {
         val desc = KSynInstrumentLibrary.voiceDescriptions.find { it.name == "BowedString" }
         assertNotNull(desc, "BowedString should be registered in KSynInstrumentLibrary")
         assertEquals(listOf("Violin", "Viola", "Cello", "DoubleBass"), desc.presetNames.toList())
 
         val engine = KSyn.createSynthesizer() as SynthesisEngine
-        val bowedVoices = Array<PitchedVoice>(2) { desc.createPitchedVoice() }
-        val bowedInst = PolyphonicInstrument(engine, bowedVoices)
-        val synthVoices = Array<PitchedVoice>(2) { SubtractiveSynthVoice() }
-        val synthInst = PolyphonicInstrument(engine, synthVoices)
+        engine.start()
+        val polyInst = desc.createPolyphonicInstrument(engine, 4)
+        assertTrue(polyInst is BowedStringInstrument, "VoiceDescription should create BowedStringInstrument")
+        val violin = polyInst as BowedStringInstrument
+        assertEquals(4, violin.stringVoices.size)
+        assertSame(violin.modalBody, (violin.sharedProcessor as MutedModalBody).modalBody)
 
-        engine.add(bowedInst)
-        engine.add(synthInst)
+        // Enable 4-string pitch-zone allocation (Violin: G3=55, D4=62, A4=69, E5=76).
+        violin.useStringPitchZones = true
+        val recorder = Recorder()
+        engine.add(violin)
+        engine.add(recorder)
+        violin.getOutputPort().connect(recorder.input)
+        recorder.start()
 
-        // Ensure both new and existing voices accept the articulation noteOn overload cleanly.
-        bowedInst.noteOn(60, 60.0, 0.5, TimeStamp(engine.currentTime), Articulation.PIZZICATO)
-        synthInst.noteOn(60, 60.0, 0.5, TimeStamp(engine.currentTime), Articulation.STACCATO)
+        // Play two double-stop notes on G string (57 = A3) and D string (64 = E4).
+        violin.noteOn(57, 57.0, 0.6, TimeStamp(engine.currentTime), Articulation.TENUTO)
+        violin.noteOn(64, 64.0, 0.6, TimeStamp(engine.currentTime), Articulation.TENUTO)
         advance(engine, 0.1)
-        bowedInst.noteOff(60, TimeStamp(engine.currentTime))
-        synthInst.noteOff(60, TimeStamp(engine.currentTime))
+
+        assertTrue(violin.stringVoices[0].isEnabled, "G string (index 0) should be active for pitch 57")
+        assertTrue(violin.stringVoices[1].isEnabled, "D string (index 1) should be active for pitch 64")
+        assertFalse(violin.stringVoices[2].isEnabled, "A string (index 2) should remain disabled")
+        assertFalse(violin.stringVoices[3].isEnabled, "E string (index 3) should remain disabled")
+
+        // Play another note on the G string (59 = B3) -> takes over string 0 monophonically.
+        violin.noteOn(59, 59.0, 0.6, TimeStamp(engine.currentTime), Articulation.TENUTO)
+        advance(engine, 0.05)
+        assertFalse(violin.isOn(57), "Old note 57 on G string should be superseded by note 59")
+        assertTrue(violin.isOn(59), "New note 59 on G string should be active")
+        assertTrue(violin.isOn(64), "Note 64 on D string should still be active")
+
         engine.stop()
+    }
+
+    @Test
+    fun testSharedEffectsAndAdditiveModulationOnPolyphonicInstrument() {
+        val engine = KSyn.createSynthesizer() as SynthesisEngine
+        engine.start()
+        val voices = Array<PitchedVoice>(2) { SubtractiveSynthVoice() }
+        val reverb = PlateReverb()
+        val synthInst = PolyphonicInstrument(engine, voices, sharedProcessor = reverb)
+        val vibratoLfo = TriangleOscillator()
+        val recorder = Recorder(numParts = 2)
+
+        engine.add(vibratoLfo)
+        engine.add(synthInst)
+        engine.add(recorder)
+
+        // Connect external TriangleOscillator LFO to instrument pitchOffset (isValueAdded = true).
+        vibratoLfo.frequency.set(5.0)
+        vibratoLfo.amplitude.set(0.25)
+        vibratoLfo.output.connect(synthInst.pitchOffset)
+
+        // PlateReverb has stereo output, so PolyphonicInstrument becomes stereo.
+        assertFalse(synthInst.isMono, "PolyphonicInstrument with stereo PlateReverb should have stereo output")
+        assertNotNull(synthInst.getPortByName("Time"), "PlateReverb 'Time' port should be exported on instrument")
+        assertNotNull(synthInst.getPortByName("Damping"), "PlateReverb 'Damping' port should be exported on instrument")
+
+        synthInst.getOutputPort().connect(0, recorder.input, 0)
+        synthInst.getOutputPort().connect(1, recorder.input, 1)
+        recorder.start()
+
+        // Set instrument-level Cutoff and PitchBend, plus per-note Cutoff and PitchBend offsets.
+        synthInst.setPort("Cutoff", 800.0)
+        synthInst.setPitchBend(2.0) // +2 semitones instrument-wide
+        synthInst.noteOn(60, 60.0, 0.5, TimeStamp(engine.currentTime))
+        synthInst.setPort(60, "Cutoff", 400.0) // +400 Hz per-note additive offset
+        synthInst.setPitchBend(60, -1.0) // -1 semitone per-note pitch bend
+
+        advance(engine, 0.25)
+
+        val voice0 = voices[0] as SubtractiveSynthVoice
+        // Exported instrument Cutoff is 800, per-note offset on voice0 is +400 -> mixed input is 1200.
+        assertEquals(1200.0f, voice0.cutoff.getValues()[0], 1.0f)
+        // Base note is 60, per-note pitch bend is -1 -> voice pitch local value is 59.0,
+        // plus instrument pitchOffset (+2.0) +/- 0.25 LFO -> total pitch in [60.75, 61.25].
+        val mixedPitch = voice0.pitch.getValues()[0]
+        assertTrue(
+            mixedPitch in 60.7f..61.3f,
+            "Mixed pitch should combine note (60) + noteBend (-1) + instBend (+2) + LFO (+/-0.25), got $mixedPitch"
+        )
+        assertTrue(rms(recorder.samples) > 0.005, "Instrument with shared PlateReverb should output audio")
+
+        engine.stop()
+    }
+
+    @Test
+    fun testAllLibraryInstrumentsSpeakInPolyphonicInstrument() {
+        for (desc in KSynInstrumentLibrary.voiceDescriptions) {
+            for (presetIndex in 0 until desc.presetCount) {
+                val engine = KSyn.createSynthesizer() as SynthesisEngine
+                // Match KSynInstrumentsScreen setup order: create instrument before engine.start()
+                val lineOut = com.softsynth.ksyn.unitgen.LineOut()
+                engine.add(lineOut)
+                val instrument = desc.createPolyphonicInstrument(engine, 4)
+                engine.add(instrument)
+                instrument.usePreset(presetIndex)
+
+                val outPort = instrument.getOutputPort()
+                val recorder = Recorder(numParts = outPort.numParts)
+                engine.add(recorder)
+                outPort.connect(0, recorder.input, 0)
+                if (outPort.numParts >= 2) {
+                    outPort.connect(1, recorder.input, 1)
+                }
+
+                lineOut.start()
+                recorder.start()
+                engine.start()
+
+                instrument.noteOn(60, 60.0, 0.6, TimeStamp(engine.currentTime))
+                advance(engine, 0.35)
+                val activeRms = rms(recorder.samples)
+                assertTrue(
+                    activeRms > 0.002,
+                    "Instrument ${desc.name} preset ${desc.presetNames[presetIndex]} should produce sound, got RMS=$activeRms"
+                )
+                instrument.noteOff(60, TimeStamp(engine.currentTime))
+                engine.stop()
+            }
+        }
     }
 }

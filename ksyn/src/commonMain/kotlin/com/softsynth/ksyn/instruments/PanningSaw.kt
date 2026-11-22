@@ -37,7 +37,7 @@ class PanningSaw : Circuit(), PitchedVoice {
         pitchToHz.output.connect(sawOscBL.frequency)
         envDAHDSR.output.connect(pan.input)
         sineOsc.output.connect(pan.pan)
-        pan.output.connect(twoInDualOut.inputA)
+        pan.output.connect(0, twoInDualOut.inputA, 0)
         pan.output.connect(1, twoInDualOut.inputB, 0)
 
         pitch = pitchToHz.input
@@ -46,8 +46,6 @@ class PanningSaw : Circuit(), PitchedVoice {
 
         amplitude = sawOscBL.amplitude
         addPort(amplitude, "Amplitude")
-
-        envDAHDSR.export(this, "Env")
 
         // Port limits and default values
         sawOscBL.frequency.setup(40.0, 440.0, 8000.0)
@@ -66,20 +64,32 @@ class PanningSaw : Circuit(), PitchedVoice {
         sineOsc.frequency.setup(0.1, 0.694605, 8.0)
         sineOsc.amplitude.setup(-1.0, 1.0, 1.0)
 
+        envDAHDSR.export(this, "Env")
+
         // Turn off circuit when envelope completes to save CPU
         envDAHDSR.setupAutoDisable(this)
 
         usePreset(0)
     }
 
+    private var notePitch: Double = 60.0
+    private var notePitchBend: Double = 0.0
+
     override fun noteOff(timeStamp: TimeStamp) {
         envDAHDSR.input.off(timeStamp)
     }
 
     override fun noteOn(pitch: Double, amplitude: Double, timeStamp: TimeStamp) {
-        pitchToHz.input.set(pitch, timeStamp)
+        notePitch = pitch
+        notePitchBend = 0.0
+        pitchToHz.input.set(notePitch, timeStamp)
         this.amplitude.set(amplitude, timeStamp)
         envDAHDSR.input.on(timeStamp)
+    }
+
+    override fun setPitchBend(pitchBend: Double, timeStamp: TimeStamp) {
+        notePitchBend = pitchBend
+        pitchToHz.input.set(notePitch + notePitchBend, timeStamp)
     }
 
     override fun getOutputPort(): UnitOutputPort {

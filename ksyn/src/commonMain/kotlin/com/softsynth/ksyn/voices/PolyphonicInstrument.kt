@@ -22,6 +22,8 @@ import com.softsynth.ksyn.ports.UnitOutputPort
 import com.softsynth.ksyn.unitgen.Circuit
 import com.softsynth.ksyn.unitgen.Multiply
 import com.softsynth.ksyn.unitgen.PassThrough
+import com.softsynth.ksyn.unitgen.UnitGenerator
+import com.softsynth.ksyn.unitgen.UnitSink
 import com.softsynth.ksyn.unitgen.UnitSource
 import com.softsynth.ksyn.shared.time.TimeStamp
 import com.softsynth.ksyn.toSample
@@ -33,27 +35,46 @@ import com.softsynth.ksyn.util.Instrument
  *
  * @author Phil Burk (C) 2011 Mobileer Inc
  */
-open class PolyphonicInstrument(val synth: Synthesizer, val voices: Array<PitchedVoice>) : Circuit(), UnitSource, Instrument {
+open class PolyphonicInstrument(
+    val synth: Synthesizer,
+    val voices: Array<PitchedVoice>,
+    val sharedProcessor: UnitGenerator? = null,
+    protected var voiceAllocator: OnOffAllocator<PitchedVoice> = OnOffAllocator(voices),
+) : Circuit(), UnitSource, Instrument {
     private val multiplier0: Multiply
     private val multiplier1: Multiply
     private val pitchPassthrough: PassThrough
     private val ampPassthrough: PassThrough
     private val dualOutput: TwoInDualOut
-    private val voiceAllocator: OnOffAllocator<PitchedVoice>
+    private val exportedPortDefaults = LinkedHashMap<String, Float>()
     val amplitude: UnitInputPort
     val pitchOffset: UnitInputPort
     val isMono: Boolean
 
     init {
-        voiceAllocator = OnOffAllocator<PitchedVoice>(voices)
+        if (sharedProcessor != null) {
+            require(sharedProcessor is UnitSink && sharedProcessor is UnitSource) {
+                "sharedProcessor must implement both UnitSink and UnitSource."
+            }
+        }
         multiplier0 = Multiply()
         multiplier1 = Multiply()
         dualOutput = TwoInDualOut()
         pitchPassthrough = PassThrough()
         ampPassthrough = PassThrough()
 
-        isMono = (voices[0].getOutputPort().numParts == 1)
+        val voicesAreMono = (voices[0].getOutputPort().numParts == 1)
+        val processorOutPort = (sharedProcessor as? UnitSource)?.getOutputPort()
+        isMono = if (processorOutPort != null) {
+            processorOutPort.numParts == 1
+        } else {
+            voicesAreMono
+        }
+
         add(pitchPassthrough)
+        if (sharedProcessor != null) {
+            add(sharedProcessor)
+        }
         add(multiplier0)
         if (!isMono) {
             add(multiplier1)
@@ -61,8 +82,9 @@ open class PolyphonicInstrument(val synth: Synthesizer, val voices: Array<Pitche
         }
 
         pitchOffset = pitchPassthrough.input
+        pitchOffset.isValueAdded = true
         addPort(pitchOffset, "PitchOffset")
-        pitchOffset.setup(-2.0, 0.0, 2.0)
+        pitchOffset.setup(-12.0, 0.0, 12.0)
 
         if (isMono) {
             amplitude = multiplier0.inputB
@@ -76,16 +98,26 @@ open class PolyphonicInstrument(val synth: Synthesizer, val voices: Array<Pitche
         }
         addPort(amplitude, "Amplitude")
         amplitude.setup(0.0001, 0.4, 2.0)
-        
-        // Mix all the voices to one output using port mixing.
+
+        val processorInput = (sharedProcessor as? UnitSink)?.input
+        // Mix all the voices to either the shared processor or directly to the output multiplier.
         for (voice in voices) {
             val unit = voice.getUnitGenerator()
             val wasEnabled = unit.isEnabled
             // This overrides the enabled property of the voice.
             add(unit)
-            voice.getOutputPort().connect(0, multiplier0.inputA, 0)
-            if (!isMono) {
-                voice.getOutputPort().connect(1, multiplier1.inputA, 0)
+            if (processorInput != null) {
+                voice.getOutputPort().connect(0, processorInput, 0)
+                if (!voicesAreMono) {
+                    val destPart = if (processorInput.numParts > 1) 1 else 0
+                    voice.getOutputPort().connect(1, processorInput, destPart)
+                }
+            } else {
+                voice.getOutputPort().connect(0, multiplier0.inputA, 0)
+                if (!isMono) {
+                    val srcPart = if (voicesAreMono) 0 else 1
+                    voice.getOutputPort().connect(srcPart, multiplier1.inputA, 0)
+                }
             }
             val pitchPort = voice.getPitchPort()
             if (pitchPort != null) {
@@ -96,7 +128,21 @@ open class PolyphonicInstrument(val synth: Synthesizer, val voices: Array<Pitche
             unit.isEnabled = wasEnabled
         }
 
+        if (processorOutPort != null) {
+            processorOutPort.connect(0, multiplier0.inputA, 0)
+            if (!isMono) {
+                val srcPart = if (processorOutPort.numParts > 1) 1 else 0
+                processorOutPort.connect(srcPart, multiplier1.inputA, 0)
+            }
+        }
+
         exportAllInputPorts()
+        exportSharedProcessorInputPorts()
+
+        // Ensure synthesisEngine is propagated to all internal units if synth is already an engine.
+        (synth as? com.softsynth.ksyn.engine.SynthesisEngine)?.let {
+            this.synthesisEngine = it
+        }
     }
 
     /**
@@ -120,23 +166,55 @@ open class PolyphonicInstrument(val synth: Synthesizer, val voices: Array<Pitche
 
     /**
      * Create a UnitInputPort for the circuit that is connected to the named port on each voice
-     * through a PassThrough unit. This allows you to control all of the voices at once.
+     * through a PassThrough unit. This allows you to control all of the voices at once while still
+     * permitting per-voice additive offsets via [setPort] with a tag.
      *
      * @param portName
      * @see exportAllInputPorts
      */
     fun exportNamedInputPort(portName: String) {
-        var voicePort: UnitInputPort? = null
+        var firstVoicePort: UnitInputPort? = null
         val fanout = PassThrough()
+        add(fanout)
         for (voice in voices) {
-            voicePort = voice.getUnitGenerator().getPortByName(portName) as? UnitInputPort
-            voicePort?.let {
-                fanout.output.connect(it)
+            val voicePort = voice.getUnitGenerator().getPortByName(portName) as? UnitInputPort
+            if (voicePort != null) {
+                if (firstVoicePort == null) {
+                    firstVoicePort = voicePort
+                }
+                fanout.output.connect(voicePort)
+                voicePort.isValueAdded = true
             }
         }
-        if (voicePort != null) {
+        if (firstVoicePort != null) {
+            fanout.input.isValueAdded = true
             addPort(fanout.input, portName)
-            fanout.input.setup(voicePort)
+            val currentVal = firstVoicePort.get(0)
+            exportedPortDefaults[portName.lowercase()] = currentVal
+            fanout.input.setup(firstVoicePort.minimum, currentVal, firstVoicePort.maximum)
+            // Zero the per-voice local value so the exported fanout port holds the base value
+            // and per-note setPort(tag, ...) acts as an additive offset.
+            for (voice in voices) {
+                val voicePort = voice.getUnitGenerator().getPortByName(portName) as? UnitInputPort
+                voicePort?.set(0.0)
+            }
+        }
+    }
+
+    /**
+     * Export all control UnitInputPorts of [sharedProcessor] (excluding its audio input) onto this
+     * instrument circuit so they appear in UIs and respond to [setPort].
+     */
+    fun exportSharedProcessorInputPorts() {
+        val processor = sharedProcessor ?: return
+        val sinkInput = (processor as? UnitSink)?.input
+        for (port in processor.getPorts()) {
+            if (port is UnitInputPort && port !== sinkInput && !port.name.equals(UnitGenerator.PORT_NAME_INPUT, ignoreCase = true)) {
+                port.isValueAdded = true
+                if (getPortByName(port.name) == null) {
+                    addPort(port, port.name)
+                }
+            }
         }
     }
 
@@ -145,17 +223,25 @@ open class PolyphonicInstrument(val synth: Synthesizer, val voices: Array<Pitche
     }
 
     override fun usePreset(presetIndex: Int) {
-        // Apply preset to all voices.
+        // Restore initial default values on exported voice ports before applying preset,
+        // in case a voice's usePreset() only sets a subset of ports (or is a no-op).
         for (voice in voices) {
+            for ((lowerName, defaultVal) in exportedPortDefaults) {
+                val voicePort = voice.getUnitGenerator().getPortByName(lowerName) as? UnitInputPort
+                voicePort?.set(defaultVal)
+            }
             voice.usePreset(presetIndex)
         }
-        // Then copy values from first voice to instrument.
+        // Then copy values from first voice to instrument fanout ports and zero per-voice offsets.
         for (port in voices[0].getUnitGenerator().getPorts()) {
             if (port is UnitInputPort) {
-                // FIXME Need better way to identify ports that are per note.
                 val fanPort = getPortByName(port.name) as? UnitInputPort
-                if (fanPort != null && fanPort !== amplitude) {
+                if (fanPort != null && fanPort !== amplitude && fanPort !== port) {
                     fanPort.set(port.get(0))
+                    for (voice in voices) {
+                        val voicePort = voice.getUnitGenerator().getPortByName(port.name) as? UnitInputPort
+                        voicePort?.set(0.0)
+                    }
                 }
             }
         }
@@ -190,53 +276,61 @@ open class PolyphonicInstrument(val synth: Synthesizer, val voices: Array<Pitche
         articulation: Articulation?,
     ) {
         synth.queueCommand {
-            val voice = voiceAllocator.on(tag)
-            val ts: TimeStamp = (timeStamp ?: synth.currentTime) as TimeStamp
+            val voice = voiceAllocator.on(tag, pitch)
+            val ts: TimeStamp = timeStamp ?: TimeStamp(synth.currentTime)
             if (articulation != null) {
                 voice.noteOn(pitch, amplitude, ts, articulation)
             } else {
                 voice.noteOn(pitch, amplitude, ts)
             }
-            voice.setPort("Range", 0.7.toSample(), ts)
         }
     }
 
     override fun noteOff(tag: Int, timeStamp: TimeStamp?) {
         synth.queueCommand {
             val voice: PitchedVoice? = voiceAllocator.off(tag)
-            val ts: TimeStamp = (timeStamp ?: synth.currentTime) as TimeStamp
-            voice?.noteOff(ts) // TODO use nonscheduled noteOff?
+            val ts: TimeStamp = timeStamp ?: TimeStamp(synth.currentTime)
+            voice?.noteOff(ts)
         }
+    }
+
+    override fun setPort(portName: String, value: Double, timeStamp: TimeStamp?) {
+        val ts: TimeStamp = timeStamp ?: TimeStamp(synth.currentTime)
+        setPort(portName, value.toSample(), ts)
     }
 
     override fun setPort(tag: Int, portName: String, value: Double, timeStamp: TimeStamp?) {
         synth.queueCommand {
             val voice = voiceAllocator.findVoice(tag)
             if (voice != null) {
-                val ts: TimeStamp = (timeStamp ?: synth.currentTime) as TimeStamp
-                voice.setPort(portName, value.toFloat(), ts)
+                val ts: TimeStamp = timeStamp ?: TimeStamp(synth.currentTime)
+                voice.setPort(portName, value.toSample(), ts)
             }
         }
+    }
+
+    override fun setPitchBend(value: Double, timeStamp: TimeStamp?) {
+        val ts: TimeStamp = timeStamp ?: TimeStamp(synth.currentTime)
+        pitchOffset.set(value, ts)
     }
 
     override fun setPitchBend(tag: Int, value: Double, timeStamp: TimeStamp?) {
         synth.queueCommand {
             val voice = voiceAllocator.findVoice(tag)
             if (voice != null) {
-                val ts: TimeStamp = (timeStamp ?: synth.currentTime) as TimeStamp
+                val ts: TimeStamp = timeStamp ?: TimeStamp(synth.currentTime)
                 voice.setPitchBend(value, ts)
             }
         }
     }
 
     override fun allNotesOff(timeStamp: TimeStamp?) {
+        val ts: TimeStamp = timeStamp ?: TimeStamp(synth.currentTime)
         synth.queueCommand {
             voiceAllocator.allOff()
-        }
-
-        val ts: TimeStamp = (timeStamp ?: synth.currentTime) as TimeStamp
-        for (voice in voices) {
-            voice.noteOff(ts)
+            for (voice in voices) {
+                voice.noteOff(ts)
+            }
         }
     }
 

@@ -86,6 +86,8 @@ class WaveShapingVoice : Circuit(), PitchedVoice {
         pitch.setup(0.0, 60.0, 128.0)
         range.setup(0.1, 0.8, 1.0)
         amplitude.setup(0.0, 0.5, 1.0)
+        ampEnv.sustain.setup(0.0, 0.5, 1.0)
+        rangeEnv.sustain.setup(0.0, 0.5, 1.0)
 
         // Make the circuit turn off when the envelope finishes to reduce CPU load.
         ampEnv.setupAutoDisable(this)
@@ -93,15 +95,25 @@ class WaveShapingVoice : Circuit(), PitchedVoice {
         usePreset(2)
     }
 
+    private var notePitch: Double = 60.0
+    private var notePitchBend: Double = 0.0
+
     override fun getOutputPort(): UnitOutputPort {
         return waveShaper.output
     }
 
     override fun noteOn(pitch: Double, amplitude: Double, timeStamp: TimeStamp) {
-        p2f.input.set(pitch, timeStamp)
+        notePitch = pitch
+        notePitchBend = 0.0
+        p2f.input.set(notePitch, timeStamp)
         this.amplitude.set(amplitude, timeStamp)
         ampEnv.input.on(timeStamp)
         rangeEnv.input.on(timeStamp)
+    }
+
+    override fun setPitchBend(pitchBend: Double, timeStamp: TimeStamp) {
+        notePitchBend = pitchBend
+        p2f.input.set(notePitch + notePitchBend, timeStamp)
     }
 
     override fun noteOff(timeStamp: TimeStamp) {

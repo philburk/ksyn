@@ -42,12 +42,12 @@ import kotlin.math.sqrt
  *
  * @see InterpolatingDelay
  */
-class PlateReverb(size: Double = 1.0) : UnitGenerator() {
+class PlateReverb(size: Double = 1.0) : UnitGenerator(), UnitSink, UnitSource {
 
     /**
      * Mono input.
      */
-    val input: UnitInputPort
+    override val input: UnitInputPort
 
     /**
      * Approximate time in seconds to decay by -60 dB.
@@ -307,4 +307,6 @@ class PlateReverb(size: Double = 1.0) : UnitGenerator() {
         val decay = sqrt(max(0.0, square)) // avoid sqrt(negative)
         return min(MAX_DECAY, decay)
     }
+
+    override fun getOutputPort(): UnitOutputPort = output
 }

@@ -24,7 +24,7 @@ import com.softsynth.ksyn.shared.time.TimeStamp
  * @author Phil Burk, (C) 2009 Mobileer Inc
  */
 interface UnitSink {
-    var input: UnitInputPort
+    val input: UnitInputPort
 
     /**
      * Begin execution of this unit by the Synthesizer. The input will pull data from any output

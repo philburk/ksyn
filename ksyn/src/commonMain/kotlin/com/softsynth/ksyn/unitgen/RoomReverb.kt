@@ -30,9 +30,9 @@ import kotlin.math.min
  * @see MultiTapDelay
  * @see PlateReverb
  */
-class RoomReverb(size: Double = 1.0) : Circuit() {
+class RoomReverb(size: Double = 1.0) : Circuit(), UnitSink, UnitSource {
     /** Mono input. */
-    val input: UnitInputPort
+    override val input: UnitInputPort
 
     /** Pre-delay time in milliseconds. */
     val preDelayMillis: UnitInputPort
@@ -118,6 +118,8 @@ class RoomReverb(size: Double = 1.0) : Circuit() {
         output = mRoomReverbMixer.output
         addPort(output)
     }
+
+    override fun getOutputPort(): UnitOutputPort = output
 
     // Custom mixer for room reverb.
     // This is faster than multiple small unit generators.

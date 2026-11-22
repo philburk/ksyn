@@ -42,33 +42,24 @@ class SubtractiveSynthVoice : Circuit(), PitchedVoice {
     private val ampEnv = EnvelopeDAHDSR()
     private val filterEnv = EnvelopeDAHDSR()
     private val cutoffAdder = Add()
-    private val frequencyScaler = Multiply()
 
     val pitch: UnitInputPort
     val amplitude: UnitInputPort
-
-    /**
-     * This scales the frequency value. You can use this to modulate a group of instruments using a
-     * shared LFO and they will stay in tune.
-     */
-    val pitchModulation: UnitInputPort
     val cutoff: UnitInputPort
     val cutoffRange: UnitInputPort
     val Q: UnitInputPort
 
     init {
         add(p2f)
-        add(frequencyScaler)
         add(osc)
         add(ampEnv)
         add(filterEnv)
         add(filter)
         add(cutoffAdder)
 
-        p2f.output.connect(frequencyScaler.inputA)
+        p2f.output.connect(osc.frequency)
         filterEnv.output.connect(cutoffAdder.inputA)
         cutoffAdder.output.connect(filter.frequency)
-        frequencyScaler.output.connect(osc.frequency)
         osc.output.connect(filter.input)
         filter.output.connect(ampEnv.amplitude)
 
@@ -78,9 +69,6 @@ class SubtractiveSynthVoice : Circuit(), PitchedVoice {
 
         amplitude = osc.amplitude
         addPort(amplitude, "Amplitude")
-
-        pitchModulation = frequencyScaler.inputB
-        addPort(pitchModulation, "PitchMod")
 
         cutoff = cutoffAdder.inputB
         addPort(cutoff, "Cutoff")
@@ -95,7 +83,6 @@ class SubtractiveSynthVoice : Circuit(), PitchedVoice {
         filterEnv.export(this, "Filter")
 
         pitch.setup(0.0, 60.0, 128.0)
-        pitchModulation.setup(0.2, 1.0, 4.0)
         cutoff.setup(filter.frequency)
         cutoffRange.setup(filter.frequency)
 
@@ -105,17 +92,27 @@ class SubtractiveSynthVoice : Circuit(), PitchedVoice {
         usePreset(0)
     }
 
+    private var notePitch: Double = 60.0
+    private var notePitchBend: Double = 0.0
+
     override fun noteOff(timeStamp: TimeStamp) {
         ampEnv.input.off(timeStamp)
         filterEnv.input.off(timeStamp)
     }
 
     override fun noteOn(pitch: Double, amplitude: Double, timeStamp: TimeStamp) {
-        p2f.input.set(pitch, timeStamp)
+        notePitch = pitch
+        notePitchBend = 0.0
+        p2f.input.set(notePitch, timeStamp)
         this.amplitude.set(amplitude, timeStamp)
 
         ampEnv.input.on(timeStamp)
         filterEnv.input.on(timeStamp)
+    }
+
+    override fun setPitchBend(pitchBend: Double, timeStamp: TimeStamp) {
+        notePitchBend = pitchBend
+        p2f.input.set(notePitch + notePitchBend, timeStamp)
     }
 
     override fun getOutputPort(): UnitOutputPort {

@@ -75,7 +75,9 @@ abstract class UnitGenerator {
     abstract fun generate()
 
     fun addPort(port: UnitPort, name: String? = null) {
-        port.unitGenerator = this
+        if (this !is Circuit) {
+            port.unitGenerator = this
+        }
         val portName = name ?: port.name
         if (name != null) port.name = name
 

@@ -16,6 +16,7 @@
 
 package com.softsynth.ksyn.voices
 
+import com.softsynth.ksyn.Synthesizer
 import com.softsynth.ksyn.unitgen.UnitVoice
 
 /**
@@ -38,9 +39,26 @@ abstract class VoiceDescription(var name: String, val presetNames: Array<String>
      */
     abstract fun createPitchedVoice(): PitchedVoice
 
+    /**
+     * Instantiate a [PolyphonicInstrument] for this description.
+     * Subclasses may override this to attach shared resources such as a [com.softsynth.ksyn.unitgen.ModalBody]
+     * or shared effects unit.
+     */
+    open fun createPolyphonicInstrument(
+        synth: Synthesizer,
+        numVoices: Int = DEFAULT_NUM_VOICES,
+    ): PolyphonicInstrument {
+        val voices = Array(numVoices) { createPitchedVoice() }
+        return PolyphonicInstrument(synth, voices)
+    }
+
     abstract val voiceClassName: String
 
     override fun toString(): String {
         return "$name[$presetCount]"
+    }
+
+    companion object {
+        const val DEFAULT_NUM_VOICES = 8
     }
 }

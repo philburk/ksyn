@@ -35,7 +35,7 @@ open class OnOffAllocator<T>(val things: Array<T>) {
     // internal monotonic counter used to keep track of the ordering of on/off
     private var tick: Long = 0
 
-    private inner class Tracker<T>(val thing: T) {
+    protected inner class Tracker<T>(val thing: T) {
         var tag: Int = -1
         var whenTick: Long = 0
         var on: Boolean = false
@@ -46,7 +46,11 @@ open class OnOffAllocator<T>(val things: Array<T>) {
         }
     }
 
-    private fun findVoiceTracker(tag: Int): Tracker<T>? {
+    protected fun getTrackers(): List<Tracker<T>> = trackers
+
+    protected fun nextTick(): Long = tick++
+
+    protected fun findVoiceTracker(tag: Int): Tracker<T>? {
         for (tracker in trackers) {
             if (tracker.tag == tag) {
                 return tracker
@@ -108,12 +112,21 @@ open class OnOffAllocator<T>(val things: Array<T>) {
         return findVoiceTracker(tag)?.on ?: false
     }
 
-    fun on(tag: Int): T {
+    open fun on(tag: Int): T {
         val tracker = allocateTracker(tag)
         return tracker.thing
     }
 
-    fun off(tag: Int): T? {
+    /**
+     * Allocate a voice for [tag] playing at [pitch] (in semitones).
+     * By default delegates to [on], ignoring [pitch]. Subclasses such as
+     * [StringZoneAllocator] may use [pitch] to assign a specific string or zone.
+     */
+    open fun on(tag: Int, pitch: Double): T {
+        return on(tag)
+    }
+
+    open fun off(tag: Int): T? {
         val tracker = findVoiceTracker(tag)
         if (tracker != null) {
             tracker.off()

@@ -68,14 +68,24 @@ class MinimalSawVoice : Circuit(), PitchedVoice {
         usePreset(0)
     }
 
+    private var notePitch: Double = 60.0
+    private var notePitchBend: Double = 0.0
+
     override fun noteOff(timeStamp: TimeStamp) {
         ampEnv.input.off(timeStamp)
     }
 
     override fun noteOn(pitch: Double, amplitude: Double, timeStamp: TimeStamp) {
-        p2f.input.set(pitch, timeStamp)
+        notePitch = pitch
+        notePitchBend = 0.0
+        p2f.input.set(notePitch, timeStamp)
         this.amplitude.set(amplitude, timeStamp)
         ampEnv.input.on(timeStamp)
+    }
+
+    override fun setPitchBend(pitchBend: Double, timeStamp: TimeStamp) {
+        notePitchBend = pitchBend
+        p2f.input.set(notePitch + notePitchBend, timeStamp)
     }
 
     override fun getOutputPort(): UnitOutputPort {

@@ -241,10 +241,10 @@ class EnvelopeDAHDSR : UnitGate() {
     /* UnitSource overrides handled by UnitGate */
 
     fun export(circuit: Circuit, prefix: String) {
-        circuit.addPort(attack, prefix + attack.name)
-        circuit.addPort(decay, prefix + decay.name)
-        circuit.addPort(sustain, prefix + sustain.name)
-        circuit.addPort(release, prefix + release.name)
+        circuit.addPort(attack, prefix + "Attack")
+        circuit.addPort(decay, prefix + "Decay")
+        circuit.addPort(sustain, prefix + "Sustain")
+        circuit.addPort(release, prefix + "Release")
     }
 
     companion object {

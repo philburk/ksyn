@@ -47,7 +47,11 @@ interface Instrument {
 
     fun noteOff(tag: Int, timeStamp: TimeStamp? = null)
 
+    fun setPort(portName: String, value: Double, timeStamp: TimeStamp? = null) {}
+
     fun setPort(tag: Int, portName: String, value: Double, timeStamp: TimeStamp? = null)
+
+    fun setPitchBend(value: Double, timeStamp: TimeStamp? = null) {}
 
     fun setPitchBend(tag: Int, value: Double, timeStamp: TimeStamp? = null) {}
 
