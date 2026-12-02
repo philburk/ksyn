@@ -262,7 +262,7 @@ class BowedStringVoice : Circuit(), PitchedVoice {
                     timeStamp = timeStamp,
                 )
             }
-            Articulation.SPICCATO -> {
+            Articulation.STACCATISSIMO -> {
                 // Short bounced stroke: both velocity and pressure drop to 0 so the string rings briefly.
                 configureEnvelope(
                     env = bowVelocityEnv,

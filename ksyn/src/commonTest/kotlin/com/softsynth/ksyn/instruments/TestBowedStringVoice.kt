@@ -157,12 +157,12 @@ class TestBowedStringVoice {
         assertTrue(staccatoEarly > 0.01, "Staccato should speak crisply early: $staccatoEarly")
         assertTrue(staccatoLate < staccatoEarly * 0.25, "Staccato should damp promptly: late=$staccatoLate vs early=$staccatoEarly")
 
-        // Spiccato bounces off cleanly and decays naturally after the brief stroke.
-        val spiccato = renderArticulation(Articulation.SPICCATO, 0.5)
-        val spiccatoEarly = rms(spiccato, 800, 5000)
-        val spiccatoLate = rms(spiccato, 16000, spiccato.size)
-        assertTrue(spiccatoEarly > 0.01, "Spiccato should speak cleanly early: $spiccatoEarly")
-        assertTrue(spiccatoLate < spiccatoEarly * 0.45, "Spiccato should fade after bounce: late=$spiccatoLate vs early=$spiccatoEarly")
+        // Staccatissimo bounces off cleanly and decays naturally after the brief stroke.
+        val staccatissimo = renderArticulation(Articulation.STACCATISSIMO, 0.5)
+        val spiccatoEarly = rms(staccatissimo, 800, 5000)
+        val spiccatoLate = rms(staccatissimo, 16000, staccatissimo.size)
+        assertTrue(spiccatoEarly > 0.01, "Staccatissimo should speak cleanly early: $spiccatoEarly")
+        assertTrue(spiccatoLate < spiccatoEarly * 0.45, "Staccatissimo should fade after bounce: late=$spiccatoLate vs early=$spiccatoEarly")
 
         // Marcato has a strong initial accent hump followed by a sustained body.
         val marcato = renderArticulation(Articulation.MARCATO, 0.8)

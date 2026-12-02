@@ -33,8 +33,8 @@ enum class Articulation(val displayName: String) {
     /** Short, detached stroke damped by keeping the bow on the string. */
     STACCATO("Staccato"),
 
-    /** Short, bounced bow stroke where the bow lifts off the string to let it ring briefly. */
-    SPICCATO("Spiccato"),
+    /** Very short, detached stroke (or bounced bow stroke on strings). */
+    STACCATISSIMO("Staccatissimo"),
 
     /** Plucked note with natural string decay. */
     PIZZICATO("Pizzicato"),
