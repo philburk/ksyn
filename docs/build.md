@@ -47,6 +47,7 @@ If you are just using KSyn then do not change these numbers.
 
 ```
 ./gradlew :ksyn:publishToMavenLocal
+./gradlew :ksyn-compose:publishToMavenLocal
 ```
 ---
 

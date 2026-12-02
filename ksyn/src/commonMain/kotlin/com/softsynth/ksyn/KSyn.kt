@@ -63,9 +63,9 @@ object KSyn {
     // and ksyn-compose/build.gradle.kts.
     private const val VERSION_MAJOR = 1
     private const val VERSION_MINOR = 3
-    private const val VERSION_REVISION = 5
-    const val BUILD_NUMBER: Int = 474
-    private val BUILD_DATE = "2026-11-04"
+    private const val VERSION_REVISION = 6
+    const val BUILD_NUMBER: Int = 475
+    private val BUILD_DATE = "2026-12-01"
 
     // These are built from the updated values.
     val VERSION: String = (VERSION_MAJOR.toString() + "." + VERSION_MINOR + "."
