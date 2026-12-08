@@ -134,7 +134,7 @@ class RoomReverb(size: Double = 1.0) : Circuit(), UnitSink, UnitSource {
             addPort(UnitInputPort("MultiTapInput").also { multiTapInput = it })
             addPort(UnitInputPort(2, "DiffusionInput").also { diffusionInput = it })
             addPort(UnitInputPort("MultiTap").also { multiTapGain = it })
-            addPort(UnitInputPort(2, "Diffusion").also { diffusionGain = it })
+            addPort(UnitInputPort("Diffusion").also { diffusionGain = it })
             
             multiTapGain.setup(0.0, 1.0, 1.0)
             diffusionGain.setup(0.0, 1.0, 1.0)
