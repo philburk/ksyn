@@ -21,6 +21,8 @@ import com.softsynth.ksyn.ports.UnitOutputPort
 import com.softsynth.ksyn.ports.UnitVariablePort
 import com.softsynth.ksyn.shared.time.TimeStamp
 import com.softsynth.ksyn.toSample
+import kotlin.math.max
+import kotlin.math.min
 
 /**
  * Base class for all oscillators.
@@ -58,11 +60,7 @@ abstract class UnitOscillator : UnitGenerator(), UnitVoice {
             freq * (2.0 / frameRate)
         }
         // Clip to range.
-        phaseIncrement = if (phaseIncrement > 1.0) 1.0 else (if (phaseIncrement < -1.0)
-            -1.0
-        else
-            phaseIncrement)
-        return phaseIncrement
+        return min(max(phaseIncrement, -1.0), 1.0)
     }
 
     fun noteOn(freq: Double, ampl: Double) {

@@ -19,6 +19,7 @@ import com.softsynth.ksyn.engine.SynthesisEngine
 import com.softsynth.ksyn.ports.UnitInputPort
 import com.softsynth.ksyn.ports.UnitOutputPort
 import com.softsynth.ksyn.toSample
+import kotlin.math.max
 
 /**
  * Six stage envelope similar to an ADSR. DAHDSR is like an ADSR but with an additional Delay stage
@@ -151,8 +152,7 @@ class EnvelopeDAHDSR : UnitGate() {
                     }
                 }
                 State.SUSTAINING -> {
-                    level = sustains[i].toDouble()
-                    if (level < 0.0) level = 0.0
+                    level = max(sustains[i].toDouble(), 0.0)
                     outputs[i] = (level * amplitudes[i].toDouble()).toSample()
                     if (triggered) {
                         startDelay(i)

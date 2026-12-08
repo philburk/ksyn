@@ -18,6 +18,7 @@ package com.softsynth.ksyn.unitgen
 
 import com.softsynth.ksyn.Synthesizer
 import com.softsynth.ksyn.ports.UnitInputPort
+import kotlin.math.max
 
 /**
  * PhaseShifter effects processor. This unit emulates a common guitar pedal effect but without the
@@ -68,10 +69,7 @@ class PhaseShifter(numStages: Int = 6) : UnitFilter() {
             val currentOffset = offsets[i]
 
             // Prevent gain from exceeding 1.0.
-            gain = 1.0 - (currentOffset * currentOffset)
-            if (gain < -1.0) {
-                gain = -1.0
-            }
+            gain = max(1.0 - (currentOffset * currentOffset), -1.0)
 
             var x = inputs[i] + (zm1 * feedbacks[i])
             // Cascaded all-pass filters.

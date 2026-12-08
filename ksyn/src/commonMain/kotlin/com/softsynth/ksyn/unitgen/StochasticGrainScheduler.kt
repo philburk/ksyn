@@ -17,6 +17,7 @@
 package com.softsynth.ksyn.unitgen
 
 import com.softsynth.ksyn.util.PseudoRandom
+import kotlin.math.max
 
 /**
  * Use a random function to schedule grains.
@@ -34,7 +35,7 @@ class StochasticGrainScheduler : GrainScheduler {
     }
 
     override fun nextGap(duration: Double, density: Double): Double {
-        val dens = if (density < MIN_DENSITY) MIN_DENSITY else density
+        val dens = max(density, MIN_DENSITY)
         val rawGap = duration * (1.0 - dens) / dens
         val gapRange = rawGap.coerceAtLeast(MIN_GAP_RANGE)
         // random() is 0 to 1. A gap cannot be negative; with -1 to 1, half of all gaps were

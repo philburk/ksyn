@@ -20,6 +20,8 @@ import com.softsynth.ksyn.KSyn
 import com.softsynth.ksyn.Synthesizer
 import com.softsynth.ksyn.toSample
 import com.softsynth.ksyn.util.PseudoRandom
+import kotlin.math.abs
+import kotlin.math.min
 
 /**
  * RedNoise unit. This unit interpolates straight line segments between pseudo-random numbers to
@@ -53,12 +55,7 @@ class RedNoise : UnitOscillator() {
             phaseIncrement = frequencies[i] * framePeriod
 
             // verify that phase is within minimums and is not negative
-            if (phaseIncrement < 0.0) {
-                phaseIncrement = 0.0 - phaseIncrement
-            }
-            if (phaseIncrement > 1.0) {
-                phaseIncrement = 1.0
-            }
+            phaseIncrement = min(abs(phaseIncrement), 1.0)
 
             currentPhase += phaseIncrement
 

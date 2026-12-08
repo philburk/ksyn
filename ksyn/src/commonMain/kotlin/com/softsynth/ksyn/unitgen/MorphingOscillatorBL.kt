@@ -18,6 +18,8 @@ package com.softsynth.ksyn.unitgen
 
 import com.softsynth.ksyn.engine.MultiTable
 import com.softsynth.ksyn.ports.UnitInputPort
+import kotlin.math.max
+import kotlin.math.min
 
 /**
  * Oscillator that can change its shape from sine to sawtooth to pulse.
@@ -47,8 +49,7 @@ class MorphingOscillatorBL : PulseOscillatorBL() {
             return multiTable.calculateSawtooth(currentPhase, positivePhaseIncrement, squeezedLevel)
         } else {
             val widths = width.getValues()
-            var w = widths[i]
-            w = if (w > 0.999f) 0.999f else (if (w < -0.999f) -0.999f else w)
+            val w = min(max(widths[i], -0.999f), 0.999f)
 
             val val1 = multiTable.calculateSawtooth(currentPhase, positivePhaseIncrement, flevel)
             // Generate second sawtooth so we can add them together.

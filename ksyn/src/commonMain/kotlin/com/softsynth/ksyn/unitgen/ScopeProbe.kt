@@ -3,6 +3,8 @@ package com.softsynth.ksyn.unitgen
 import com.softsynth.ksyn.Synthesizer
 import com.softsynth.ksyn.ports.UnitInputPort
 import kotlin.concurrent.Volatile
+import kotlin.math.max
+import kotlin.math.min
 
 /**
  * A multi-channel oscilloscope probe UnitGenerator.
@@ -77,8 +79,8 @@ class ScopeProbe(
             // Accumulate min/max across all channels for auto-ranging.
             for (ch in 0 until numChannels) {
                 val s = channelBuffers[ch][i]
-                if (s < trackingMin) trackingMin = s
-                if (s > trackingMax) trackingMax = s
+                trackingMin = min(trackingMin, s)
+                trackingMax = max(trackingMax, s)
             }
             trackingCount++
             if (trackingCount >= trackingPeriod) {

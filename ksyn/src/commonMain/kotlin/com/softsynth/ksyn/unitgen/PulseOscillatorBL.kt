@@ -18,6 +18,8 @@ package com.softsynth.ksyn.unitgen
 
 import com.softsynth.ksyn.engine.MultiTable
 import com.softsynth.ksyn.ports.UnitInputPort
+import kotlin.math.max
+import kotlin.math.min
 
 /**
  * Pulse oscillator that uses two band limited sawtooth waveforms.
@@ -37,8 +39,7 @@ open class PulseOscillatorBL : SawtoothOscillatorBL() {
 
     override fun generateBL(multiTable: MultiTable, currentPhase: Double, positivePhaseIncrement: Double, flevel: Double, i: Int): Double {
         val widths = width.getValues()
-        var w = widths[i]
-        w = if (w > 0.999f) 0.999f else (if (w < -0.999f) -0.999f else w)
+        val w = min(max(widths[i], -0.999f), 0.999f)
 
         val val1 = multiTable.calculateSawtooth(currentPhase, positivePhaseIncrement, flevel)
 

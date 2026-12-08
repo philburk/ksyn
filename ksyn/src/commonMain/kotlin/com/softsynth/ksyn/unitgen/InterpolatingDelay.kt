@@ -18,6 +18,7 @@ package com.softsynth.ksyn.unitgen
 
 import com.softsynth.ksyn.Synthesizer
 import com.softsynth.ksyn.ports.UnitInputPort
+import kotlin.math.min
 
 /**
  * InterpolatingDelay
@@ -98,9 +99,7 @@ class InterpolatingDelay : UnitFilter() {
             } else {
                 // Clip to maximum delay.
                 val nfMinus2 = (numFrames - 2).toFloat()
-                if (delayFrames > nfMinus2) {
-                    delayFrames = nfMinus2
-                }
+                delayFrames = min(delayFrames, nfMinus2)
 
                 // Calculate fractional index into delay buffer.
                 var readIndex = cur - delayFrames

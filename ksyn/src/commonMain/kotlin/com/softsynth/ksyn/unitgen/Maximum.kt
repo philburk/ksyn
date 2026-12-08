@@ -16,12 +16,13 @@
 package com.softsynth.ksyn.unitgen
 
 import com.softsynth.ksyn.Synthesizer
+import kotlin.math.max
 
 /**
  * Output largest of inputA or inputB.
  *
  * <pre>
- * output = (inputA &gt; InputB) ? inputA : InputB;
+ * output = max(inputA, InputB)
 </pre> *
  *
  * @author Phil Burk (C) 2009 Mobileer Inc
@@ -35,7 +36,8 @@ class Maximum : UnitBinaryOperator() {
         val outputs = output.getValues()
 
         for (i in 0..<Synthesizer.FRAMES_PER_BLOCK) {
-            outputs[i] = if (aValues[i] > bValues[i]) aValues[i] else bValues[i]
+            // Can be auto-vectorized.
+            outputs[i] = max(aValues[i], bValues[i])
         }
     }
 }

@@ -17,6 +17,7 @@
 package com.softsynth.ksyn.unitgen
 
 import com.softsynth.ksyn.ports.UnitInputPort
+import kotlin.math.max
 import kotlin.math.sqrt
 
 /**
@@ -71,20 +72,9 @@ abstract class FilterBiquadShelf : FilterBiquad() {
      */
     override fun recalculate() {
         // Just look at first value to save time.
-        var frequencyValue = frequency.getValues()[0].toDouble()
-        if (frequencyValue < MINIMUM_FREQUENCY) {
-            frequencyValue = MINIMUM_FREQUENCY
-        }
-
-        var gainValue = gain.getValues()[0].toDouble()
-        if (gainValue < MINIMUM_GAIN) {
-            gainValue = MINIMUM_GAIN
-        }
-
-        var slopeValue = slope.getValues()[0].toDouble()
-        if (slopeValue < MINIMUM_SLOPE) {
-            slopeValue = MINIMUM_SLOPE
-        }
+        val frequencyValue = max(frequency.getValues()[0].toDouble(), MINIMUM_FREQUENCY)
+        val gainValue = max(gain.getValues()[0].toDouble(), MINIMUM_GAIN)
+        val slopeValue = max(slope.getValues()[0].toDouble(), MINIMUM_SLOPE)
 
         // Only do complex calculations if input changed.
         if ((frequencyValue != previousFrequency) || (gainValue != prevGain)
@@ -103,7 +93,7 @@ abstract class FilterBiquadShelf : FilterBiquad() {
 
             /* Avoid sqrt(r<0) which hangs filter. */
             val beta2 = ((gainValue + 1.0) / slopeValue) - (AM1 * AM1)
-            beta = if (beta2 < 0.0) 0.0 else sqrt(beta2)
+            beta = sqrt(max(beta2, 0.0))
 
             beta_sn = beta * sin_omega
             AP1cs = AP1 * cos_omega

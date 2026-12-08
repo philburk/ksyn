@@ -20,6 +20,8 @@ import com.softsynth.ksyn.Synthesizer
 import com.softsynth.ksyn.ports.UnitInputPort
 import com.softsynth.ksyn.ports.UnitOutputPort
 import com.softsynth.ksyn.toSample
+import kotlin.math.max
+import kotlin.math.min
 
 /**
  * ParabolicEnvelope unit. Output goes from zero to amplitude then back to zero in a parabolic arc.
@@ -71,7 +73,7 @@ class ParabolicEnvelope : UnitGenerator() {
             if (!running) {
                 if (triggerInputs[i] > 0) {
                     var freq = frequencies[i].toDouble() * (synthesisEngine?.getInverseNyquist()?.toDouble() ?: 0.0)
-                    freq = if (freq > 1.0) 1.0 else (if (freq < -1.0) -1.0 else freq)
+                    freq = min(max(freq, -1.0), 1.0)
                     val ampl = amplitudes[i].toDouble()
                     val freq2 = freq * freq /* Square frequency. */
                     slope = 4.0 * ampl * (freq - freq2)

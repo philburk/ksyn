@@ -18,6 +18,7 @@ package com.softsynth.ksyn.unitgen
 
 import com.softsynth.ksyn.Synthesizer
 import com.softsynth.ksyn.ports.UnitInputPort
+import kotlin.math.max
 import kotlin.math.sqrt
 
 /**
@@ -73,15 +74,8 @@ class FilterFourPoles : TunableFilter() {
     }
 
     fun recalculate() {
-        var frequencyValue = frequency.getValues()[0].toDouble()
-        var qValue = Q.getValues()[0].toDouble()
-
-        if (frequencyValue < MINIMUM_FREQUENCY) {
-            frequencyValue = MINIMUM_FREQUENCY
-        }
-        if (qValue < MINIMUM_Q) {
-            qValue = MINIMUM_Q
-        }
+        val frequencyValue = max(frequency.getValues()[0].toDouble(), MINIMUM_FREQUENCY)
+        val qValue = max(Q.getValues()[0].toDouble(), MINIMUM_Q)
 
         if ((frequencyValue != previousFrequency) || (qValue != previousQ)) {
             previousFrequency = frequencyValue
@@ -92,8 +86,7 @@ class FilterFourPoles : TunableFilter() {
 
     private fun computeCoefficients() {
         val normalizedFrequency = previousFrequency * framePeriod
-        var fudge = 4.9 - 0.27 * previousQ
-        if (fudge < 3.0) fudge = 3.0
+        val fudge = max(4.9 - 0.27 * previousQ, 3.0)
         val fDouble = normalizedFrequency * (if (isOversampled) 1.0 else 2.0) * fudge
         f = fDouble.toFloat()
 

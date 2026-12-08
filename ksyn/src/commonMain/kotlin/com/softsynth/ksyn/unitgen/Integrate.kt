@@ -3,6 +3,8 @@ package com.softsynth.ksyn.unitgen
 import com.softsynth.ksyn.Synthesizer
 import com.softsynth.ksyn.ports.UnitInputPort
 import com.softsynth.ksyn.toSample
+import kotlin.math.max
+import kotlin.math.min
 
 /**
  * Integrate unit.
@@ -32,11 +34,7 @@ class Integrate : UnitFilter() {
             accum += inputs[i].toDouble()
 
             // clip to limits
-            if (accum > upperLimits[i].toDouble()) {
-                accum = upperLimits[i].toDouble()
-            } else if (accum < lowerLimits[i].toDouble()) {
-                accum = lowerLimits[i].toDouble()
-            }
+            accum = min(max(accum, lowerLimits[i].toDouble()), upperLimits[i].toDouble())
 
             outputs[i] = accum.toSample()
         }

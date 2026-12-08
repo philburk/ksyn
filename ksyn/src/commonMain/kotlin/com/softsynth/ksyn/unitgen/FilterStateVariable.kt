@@ -20,6 +20,8 @@ import com.softsynth.ksyn.Synthesizer
 import com.softsynth.ksyn.ports.UnitInputPort
 import com.softsynth.ksyn.ports.UnitOutputPort
 import kotlin.math.PI
+import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.sin
 
 /**
@@ -77,8 +79,7 @@ class FilterStateVariable : TunableFilter() {
         for (i in 0..<Synthesizer.FRAMES_PER_BLOCK) {
             lp = (fi * bp) + lp
             // Clip between -1 and +1
-            if (lp < -1.0) lp = -1.0
-            else if (lp > 1.0) lp = 1.0
+            lp = min(max(lp, -1.0), 1.0)
             lows[i] = lp.toFloat()
 
             outputs[i] = (lp * amplitudes[i]).toFloat()
