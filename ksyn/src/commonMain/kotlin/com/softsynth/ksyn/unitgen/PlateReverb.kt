@@ -61,6 +61,18 @@ class PlateReverb(size: Double = 1.0) : UnitGenerator(), UnitSink, UnitSource {
     val damping: UnitInputPort
 
     /**
+     * Input diffusion scaler for the input all-pass filters.
+     * Must be between 0.0 and 1.0. Default is 1.0.
+     */
+    val inputDiffusion: UnitInputPort
+
+    /**
+     * Decay diffusion scaler for the tank all-pass filters.
+     * Must be between 0.0 and 1.0. Default is 1.0.
+     */
+    val decayDiffusion: UnitInputPort
+
+    /**
      * Stereo output.
      */
     val output: UnitOutputPort
@@ -113,7 +125,7 @@ class PlateReverb(size: Double = 1.0) : UnitGenerator(), UnitSink, UnitSource {
         private val mLength: Int = length
         private var mCursor: Int = 0
         private var mModulationDepth: Int = 0
-        private val mCoefficient: Float = coefficient
+        var coefficient: Float = coefficient
 
         init {
             setModulationDepth(40)
@@ -134,11 +146,11 @@ class PlateReverb(size: Double = 1.0) : UnitGenerator(), UnitSink, UnitSource {
 
             val z = mBuffer[readCursor]
 
-            val x = input - (z * mCoefficient)
+            val x = input - (z * coefficient)
             mBuffer[mCursor] = x
             mCursor++
             if (mCursor >= mBuffer.size) mCursor = 0
-            return z + (x * mCoefficient)
+            return z + (x * coefficient)
         }
     }
 
@@ -203,6 +215,11 @@ class PlateReverb(size: Double = 1.0) : UnitGenerator(), UnitSink, UnitSource {
         fun setDamping(damping: Float) {
             mLowPass.setCoefficient(1.0f - damping)
         }
+
+        fun setDecayDiffusion(diffusion: Float) {
+            variableDelay.coefficient = -(diffusion * DECAY_DIFFUSION_1)
+            mAllPassDelay.coefficient = diffusion * DECAY_DIFFUSION_2
+        }
     }
 
     private var mDecay: Float = 0.0f
@@ -210,6 +227,8 @@ class PlateReverb(size: Double = 1.0) : UnitGenerator(), UnitSink, UnitSource {
     private var mRightFeedback: Float = 0.0f
     private var mSize: Double = 1.0
     private var mPreviousTime: Double = -1.0
+    private var mPreviousInputDiffusion: Float = 1.0f
+    private var mPreviousDecayDiffusion: Float = 1.0f
 
     private val mBandwidthLowPass = OnePoleLowPassFilter(BANDWIDTH)
     private val mDiffusion1: AllPassDelay
@@ -229,6 +248,12 @@ class PlateReverb(size: Double = 1.0) : UnitGenerator(), UnitSink, UnitSource {
         
         addPort(UnitInputPort("Damping").also { damping = it })
         damping.setup(0.0001, DAMPING.toDouble(), 1.0)
+
+        addPort(UnitInputPort("InputDiffusion").also { inputDiffusion = it })
+        inputDiffusion.setup(0.0, 1.0, 1.0)
+
+        addPort(UnitInputPort("DecayDiffusion").also { decayDiffusion = it })
+        decayDiffusion.setup(0.0, 1.0, 1.0)
 
         addPort(UnitOutputPort(2, "Output").also { output = it })
 
@@ -277,7 +302,25 @@ class PlateReverb(size: Double = 1.0) : UnitGenerator(), UnitSink, UnitSource {
         val dampingValue = damping.getValues()[0]
         mLeftSide.setDamping(dampingValue)
         mRightSide.setDamping(dampingValue)
-        
+
+        val inputDiff = min(max(inputDiffusion.getValues()[0], 0.0f), 1.0f)
+        if (inputDiff != mPreviousInputDiffusion) {
+            mPreviousInputDiffusion = inputDiff
+            val id1 = inputDiff * INPUT_DIFFUSION_1
+            val id2 = inputDiff * INPUT_DIFFUSION_2
+            mDiffusion1.coefficient = id1
+            mDiffusion2.coefficient = id1
+            mDiffusion3.coefficient = id2
+            mDiffusion4.coefficient = id2
+        }
+
+        val decayDiff = min(max(decayDiffusion.getValues()[0], 0.0f), 1.0f)
+        if (decayDiff != mPreviousDecayDiffusion) {
+            mPreviousDecayDiffusion = decayDiff
+            mLeftSide.setDecayDiffusion(decayDiff)
+            mRightSide.setDecayDiffusion(decayDiff)
+        }
+
         for (i in 0 until Synthesizer.FRAMES_PER_BLOCK) {
             process(inputs[i])
             leftOutputs[i] = mLeftSide.getOutput()
