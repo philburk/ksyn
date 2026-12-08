@@ -21,6 +21,7 @@ import com.softsynth.ksyn.data.SequentialData
 import com.softsynth.ksyn.shared.time.TimeStamp
 import com.softsynth.ksyn.AudioSample
 import com.softsynth.ksyn.unitgen.UnitGenerator
+import kotlin.math.max
 
 /**
  * Queue for SequentialData, samples or envelopes
@@ -104,12 +105,12 @@ class UnitDataQueuePort(name: String, var numChannels: Int = 1) : UnitPort(name)
         val (targetData, realTargetStartFrame) = getUnderlyingDataAndFrame(targetCommand.currentData, targetCommand.startFrame)
 
         var effectiveSourceStartFrame = realSourceStartFrame
-        val remainingSource = (sourceData.numFrames - effectiveSourceStartFrame.coerceAtLeast(0)).coerceAtLeast(0)
+        val remainingSource = max(sourceData.numFrames - max(effectiveSourceStartFrame, 0), 0)
 
         // If remainingSource is less than crossFrames (e.g. loop reached the end of the sample),
         // adjust effectiveSourceStartFrame backwards so we can crossfade from the tail of the sample.
         if (remainingSource < crossFrames && sourceData.numFrames >= crossFrames) {
-            effectiveSourceStartFrame = (sourceData.numFrames - crossFrames).coerceAtLeast(0)
+            effectiveSourceStartFrame = max(sourceData.numFrames - crossFrames, 0)
         } else if (crossFrames > remainingSource) {
             crossFrames = remainingSource
         }
@@ -117,7 +118,7 @@ class UnitDataQueuePort(name: String, var numChannels: Int = 1) : UnitPort(name)
         if (crossFrames > 0) {
             // The SequentialDataCrossfade should continue to the end of the target
             // so that we can crossfade from it to the target.
-            val remainingTarget = (targetData.numFrames - realTargetStartFrame.coerceAtLeast(0)).coerceAtLeast(0)
+            val remainingTarget = max(targetData.numFrames - max(realTargetStartFrame, 0), 0)
             targetCommand.crossfadeData.setup(
                 sourceData,
                 effectiveSourceStartFrame,
