@@ -16,6 +16,9 @@
 
 package com.softsynth.ksyn.dsp
 
+import kotlin.math.max
+import kotlin.math.min
+
 /**
  * Delay line that can delay by a fractional number of frames.
  * Use it one frame at a time inside a feedback loop: [read] the delayed value, then [write] the new one.
@@ -57,7 +60,7 @@ abstract class FractionalDelay(val maxDelay: Int) {
     /** @return the value written this many frames ago */
     protected fun tap(position: Int): Float = delayLine.read(position)
 
-    protected fun limitDelay(delay: Double): Double = delay.coerceIn(MIN_DELAY, maxDelay.toDouble())
+    protected fun limitDelay(delay: Double): Double = min(max(delay, MIN_DELAY), maxDelay.toDouble())
 
     companion object {
         /** Smallest delay that can be interpolated. */

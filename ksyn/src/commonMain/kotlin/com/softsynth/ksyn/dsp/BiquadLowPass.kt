@@ -20,6 +20,7 @@ import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
+import kotlin.math.min
 import kotlin.math.sin
 
 /**
@@ -68,7 +69,7 @@ class BiquadLowPass {
      * @param q resonance, 0.7071 for Butterworth
      */
     fun setCutoff(cutoff: Double, frameRate: Double, q: Double = BUTTERWORTH_Q) {
-        val limitedCutoff = cutoff.coerceAtMost(MAX_CUTOFF_RATIO * frameRate)
+        val limitedCutoff = min(cutoff, MAX_CUTOFF_RATIO * frameRate)
         val omega = 2.0 * PI * limitedCutoff / frameRate
         val cosOmega = cos(omega)
         val alpha = sin(omega) / (2.0 * q)
