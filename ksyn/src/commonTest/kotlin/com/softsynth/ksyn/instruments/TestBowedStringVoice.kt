@@ -28,6 +28,7 @@ import com.softsynth.ksyn.voices.Articulation
 import com.softsynth.ksyn.voices.PitchedVoice
 import com.softsynth.ksyn.voices.PolyphonicInstrument
 import kotlinx.coroutines.runBlocking
+import kotlin.math.abs
 import kotlin.math.sqrt
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -213,6 +214,38 @@ class TestBowedStringVoice {
             advance(engine, 0.04)
         }
         assertTrue(rms(recorder.samples) > 0.005)
+        engine.stop()
+    }
+
+    @Test
+    fun testPizzicatoAutoDisablesAndLiftsBow() {
+        val engine = KSyn.createSynthesizer() as SynthesisEngine
+        engine.start()
+        val voice = BowedStringVoice()
+        val recorder = Recorder()
+        engine.add(voice)
+        engine.add(recorder)
+        voice.getOutputPort().connect(recorder.input)
+        recorder.start()
+
+        voice.noteOn(62.0, 0.7, TimeStamp(engine.currentTime), Articulation.NORMAL)
+        advance(engine, 0.15)
+
+        val pizzStart = recorder.samples.size
+        voice.noteOn(69.0, 0.7, TimeStamp(engine.currentTime), Articulation.PIZZICATO)
+        advance(engine, 0.25)
+
+        val pizzRms = rms(recorder.samples, pizzStart + 500, recorder.samples.size)
+        var peak = 0.0f
+        for (i in pizzStart until recorder.samples.size) {
+            peak = maxOf(peak, abs(recorder.samples[i]))
+        }
+        assertTrue(pizzRms > 0.005, "Pizzicato should ring out after bowed note: $pizzRms")
+        assertTrue(peak < 1.5f, "Pizzicato peak should stay within reasonable bounds: $peak")
+
+        voice.decay.set(0.05)
+        advance(engine, 0.8)
+        assertFalse(voice.isEnabled, "Voice should auto-disable after pizzicato string decay")
         engine.stop()
     }
 

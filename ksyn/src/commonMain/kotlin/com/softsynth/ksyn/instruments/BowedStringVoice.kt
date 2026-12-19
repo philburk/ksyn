@@ -17,27 +17,21 @@
 package com.softsynth.ksyn.instruments
 
 import com.softsynth.ksyn.Synthesizer
-import com.softsynth.ksyn.data.FloatSample
-import com.softsynth.ksyn.dsp.OnePoleLowPass
 import com.softsynth.ksyn.ports.UnitInputPort
 import com.softsynth.ksyn.ports.UnitOutputPort
 import com.softsynth.ksyn.shared.time.TimeStamp
 import com.softsynth.ksyn.unitgen.BowedString
 import com.softsynth.ksyn.unitgen.Circuit
+import com.softsynth.ksyn.unitgen.EnvelopeAttackDecay
 import com.softsynth.ksyn.unitgen.EnvelopeDAHDSR
-import com.softsynth.ksyn.unitgen.FixedRateMonoReader
 import com.softsynth.ksyn.unitgen.Multiply
 import com.softsynth.ksyn.unitgen.PassThrough
 import com.softsynth.ksyn.unitgen.PitchToFrequency
-import com.softsynth.ksyn.util.PseudoRandom
+import com.softsynth.ksyn.unitgen.WhiteNoise
 import com.softsynth.ksyn.voices.Articulation
 import com.softsynth.ksyn.voices.PitchedVoice
 import com.softsynth.ksyn.voices.PolyphonicInstrument
 import com.softsynth.ksyn.voices.VoiceDescription
-import com.softsynth.math.AudioMath
-import kotlin.math.PI
-import kotlin.math.abs
-import kotlin.math.cos
 
 /**
  * Physical-modeling bowed string voice using a [BowedString] digital waveguide,
@@ -66,22 +60,12 @@ class BowedStringVoice : Circuit(), PitchedVoice {
     private val p2f = PitchToFrequency()
     private val bowVelocityEnv = EnvelopeDAHDSR()
     private val bowPressureEnv = EnvelopeDAHDSR()
-    private val pluckReader = FixedRateMonoReader()
-    private val dampReader = FixedRateMonoReader()
+    private val pizzicatoEnvelope = EnvelopeAttackDecay()
+    private val pizzicatoNoise = WhiteNoise()
     private val brightnessControl = PassThrough()
     private val brightnessMuteScaler = Multiply()
     private val bowedString = BowedString(minFrequency = MIN_FREQUENCY)
     private val outputGain = Multiply()
-
-    // Pre-allocated pizzicato resources to avoid heap allocations on the audio thread.
-    private val pluckSoftener = OnePoleLowPass()
-    private val pluckRandom = PseudoRandom()
-    private val dampSample = FloatSample(MAX_PRE_DAMP_FRAMES + 1)
-    private val burstSamples = Array(2) { FloatSample(MAX_PLUCK_BUFFER_FRAMES) }
-    private val noiseScratch = FloatArray(MAX_BURST_NOISE_FRAMES)
-    private var burstSlot = 0
-    private var dampSampleFrameRate = -1.0
-    private var dampSampleFrames = 0
 
     private var notePitch: Double = 60.0
     private var notePitchBend: Double = 0.0
@@ -98,8 +82,8 @@ class BowedStringVoice : Circuit(), PitchedVoice {
         add(p2f)
         add(bowVelocityEnv)
         add(bowPressureEnv)
-        add(pluckReader)
-        add(dampReader)
+        add(pizzicatoEnvelope)
+        add(pizzicatoNoise)
         add(brightnessControl)
         add(brightnessMuteScaler)
         add(bowedString)
@@ -109,8 +93,11 @@ class BowedStringVoice : Circuit(), PitchedVoice {
 
         bowVelocityEnv.output.connect(bowedString.bowVelocity)
         bowPressureEnv.output.connect(bowedString.bowPressure)
-        pluckReader.output.connect(bowedString.input)
-        dampReader.output.connect(bowedString.fingerDamping)
+        pizzicatoEnvelope.attack.set(PIZZICATO_ATTACK)
+        pizzicatoEnvelope.decay.set(PIZZICATO_DECAY)
+        pizzicatoEnvelope.output.connect(pizzicatoNoise.amplitude)
+        pizzicatoEnvelope.output.connect(bowedString.input)
+        pizzicatoNoise.output.connect(bowedString.input)
 
         brightnessControl.output.connect(brightnessMuteScaler.inputA)
         brightnessMuteScaler.inputB.set(1.0)
@@ -165,7 +152,7 @@ class BowedStringVoice : Circuit(), PitchedVoice {
         applyMuteOffset(isMuted = articulation == Articulation.MUTE, timeStamp = timeStamp)
 
         if (articulation == Articulation.PIZZICATO) {
-            triggerPizzicato(pitch, clampedAmp, timeStamp)
+            triggerPizzicato(clampedAmp, timeStamp)
         } else {
             triggerBowedArticulation(clampedAmp, articulation, timeStamp)
         }
@@ -378,19 +365,7 @@ class BowedStringVoice : Circuit(), PitchedVoice {
         env.amplitude.set(amp, timeStamp)
     }
 
-    private fun updateDampBuffer(frameRateLocal: Double) {
-        if (frameRateLocal == dampSampleFrameRate) return
-        dampSampleFrameRate = frameRateLocal
-        val preDampFrames = (PRE_DAMP_SECONDS * frameRateLocal).toInt().coerceIn(1, MAX_PRE_DAMP_FRAMES)
-        dampSampleFrames = preDampFrames + 1
-        val dampBuf = dampSample.buffer
-        for (n in 0 until preDampFrames) {
-            dampBuf[n] = 0.9f
-        }
-        dampBuf[preDampFrames] = 0.0f
-    }
-
-    private fun triggerPizzicato(pitch: Double, amplitude: Double, timeStamp: TimeStamp) {
+    private fun triggerPizzicato(amplitude: Double, timeStamp: TimeStamp) {
         // Lift the bow immediately so the string vibrates freely.
         bowVelocityEnv.release.set(0.005, timeStamp)
         bowPressureEnv.release.set(0.005, timeStamp)
@@ -399,54 +374,8 @@ class BowedStringVoice : Circuit(), PitchedVoice {
         bowVelocityEnv.input.off(timeStamp)
         bowPressureEnv.input.off(timeStamp)
 
-        val freq = AudioMath.pitchToFrequency(pitch).coerceAtLeast(MIN_FREQUENCY)
-        val frameRateLocal = synthesisEngine?.frameRate?.toDouble() ?: 44100.0
-        updateDampBuffer(frameRateLocal)
-        val preDampFrames = dampSampleFrames - 1
-
-        val period = (frameRateLocal / freq).toInt().coerceAtLeast(1)
-        val burstLength = (PLUCK_BURST_SECONDS * frameRateLocal).toInt()
-            .coerceIn(1, minOf(period, MAX_BURST_NOISE_FRAMES))
-        for (n in 0 until burstLength) {
-            val window = 0.5 - (0.5 * cos(2.0 * PI * (n + 1) / (burstLength + 1)))
-            noiseScratch[n] = (pluckRandom.nextRandomDouble().toFloat() * 0.5f * window.toFloat())
-        }
-
-        val posRaw = bowPosition.getValues()[0].toDouble()
-        val pos = if (posRaw > 0.0) posRaw.coerceIn(0.04, 0.5) else activePreset.bowPosition
-        val combDelay = (pos * period).toInt().coerceAtLeast(1)
-        val rawLength = minOf(
-            burstLength + combDelay + (period / 2),
-            MAX_PLUCK_BUFFER_FRAMES - preDampFrames,
-        ).coerceAtLeast(1)
-
-        val burstSample = burstSamples[burstSlot]
-        burstSlot = (burstSlot + 1) % burstSamples.size
-        val burstBuf = burstSample.buffer
-        for (n in 0 until preDampFrames) {
-            burstBuf[n] = 0.0f
-        }
-
-        pluckSoftener.clear()
-        pluckSoftener.setCutoff(freq * (8.0 + (16.0 * amplitude)), frameRateLocal)
-        var peak = 0.0f
-        for (n in 0 until rawLength) {
-            val direct = if (n < burstLength) noiseScratch[n] else 0.0f
-            val delayedIndex = n - combDelay
-            val delayed = if (delayedIndex in 0 until burstLength) noiseScratch[delayedIndex] else 0.0f
-            val filtered = pluckSoftener.process(direct - delayed)
-            burstBuf[preDampFrames + n] = filtered
-            peak = maxOf(peak, abs(filtered))
-        }
-        if (peak > 0.0f) {
-            val scale = (PLUCK_PEAK * (0.4f + (0.6f * amplitude.toFloat()))) / peak
-            for (n in 0 until rawLength) {
-                burstBuf[preDampFrames + n] *= scale
-            }
-        }
-
-        dampReader.dataQueue.queueImmediate(dampSample, 0, dampSampleFrames, timeStamp)
-        pluckReader.dataQueue.queueImmediate(burstSample, 0, preDampFrames + rawLength, timeStamp)
+        pizzicatoEnvelope.amplitude.set(PIZZICATO_AMPLITUDE * (0.4 + (0.6 * amplitude)), timeStamp)
+        pizzicatoEnvelope.input.trigger(timeStamp)
     }
 
     override fun getOutputPort(): UnitOutputPort = outputGain.output
@@ -463,14 +392,9 @@ class BowedStringVoice : Circuit(), PitchedVoice {
 
     companion object {
         private const val MIN_FREQUENCY = 32.0
-        private const val PRE_DAMP_SECONDS = 0.006
-        private const val PLUCK_BURST_SECONDS = 0.002
-        private const val PLUCK_PEAK = 1.1f
-
-        // Sized to support up to 96 kHz down to MIN_FREQUENCY (32 Hz).
-        private const val MAX_PRE_DAMP_FRAMES = 600
-        private const val MAX_BURST_NOISE_FRAMES = 256
-        private const val MAX_PLUCK_BUFFER_FRAMES = MAX_PRE_DAMP_FRAMES + 4096
+        private const val PIZZICATO_ATTACK = 0.001
+        private const val PIZZICATO_DECAY = 0.001
+        private const val PIZZICATO_AMPLITUDE = 0.60
 
         internal const val MUTE_AMPLITUDE_SCALE = 0.70
         internal const val MUTE_BRIGHTNESS_SCALE = 0.45
