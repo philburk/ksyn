@@ -68,6 +68,29 @@ class SegmentedEnvelope(maxFrames: Int) : SequentialDataCommon() {
     }
 
     /**
+     * Replaces all envelope frames without transiently setting [numFrames] to zero.
+     * When growing capacity, the new backing buffer is populated before being swapped in.
+     */
+    fun replaceData(data: FloatArray, frameCount: Int = data.size / 2) {
+        val count = frameCount.coerceAtLeast(0).coerceAtMost(data.size / 2)
+        if (count > maxFrames) {
+            val newMax = count + 4
+            val newBuf = AudioBuffer(newMax * 2)
+            if (count > 0) {
+                data.copyInto(newBuf, 0, 0, count * 2)
+            }
+            buffer = newBuf
+            maxFrames = newMax
+            _numFrames = count
+        } else {
+            if (count > 0) {
+                data.copyInto(buffer, 0, 0, count * 2)
+            }
+            _numFrames = count
+        }
+    }
+
+    /**
      * Write frames of envelope data. A frame consists of a duration and a value.
      * 
      * @param startFrame Index of frame in envelope to write to.

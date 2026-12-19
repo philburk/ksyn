@@ -32,6 +32,7 @@ import com.softsynth.ksyn.unitgen.LineOut
 import com.softsynth.ksyn.unitgen.SawtoothOscillatorDPW
 import com.softsynth.ksyn.unitgen.VariableRateMonoReader
 import com.softsynth.math.AudioMath
+import kotlin.concurrent.Volatile
 
 class PlayEnvelopePlayer : KSynPlayable() {
     val ksynAudioBridge: KSynAudioBridge
@@ -40,6 +41,7 @@ class PlayEnvelopePlayer : KSynPlayable() {
     val sawOsc = SawtoothOscillatorDPW()
     val envelopeReader = VariableRateMonoReader()
 
+    @Volatile
     lateinit var ampEnvelope: SegmentedEnvelope
     var isLoaded by mutableStateOf(false)
     var currentRate by mutableStateOf(1.0)
@@ -133,6 +135,7 @@ class PlayEnvelopeScreen : Screen {
                     minValue = 0f,
                     maxValue = 1f,
                     maxTime = 2f,
+                    onEnvelopeChanged = { player.ampEnvelope = it },
                 )
 
                 Spacer(modifier = Modifier.height(16.dp))

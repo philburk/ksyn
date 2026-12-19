@@ -346,7 +346,9 @@ class UnitDataQueuePort(name: String, var numChannels: Int = 1) : UnitPort(name)
 
     /** Queue the entire data object for looping. */
     fun queueLoop(queueableData: SequentialData) {
-        queueLoop(queueableData, 0, queueableData.numFrames)
+        val totalFrames = queueableData.numFrames
+        if (totalFrames <= 0) return
+        queueLoop(queueableData, 0, totalFrames)
     }
 
     /**
@@ -417,27 +419,40 @@ class UnitDataQueuePort(name: String, var numChannels: Int = 1) : UnitPort(name)
      * if it exists. This could be used to implement a NoteOn method.
      */
     fun queueOn(queueableData: SequentialData, timeStamp: TimeStamp) {
-        if (queueableData.sustainBegin < 0) {
+        val totalFrames = queueableData.numFrames
+        if (totalFrames <= 0) return
+        val rawSusBegin = queueableData.sustainBegin
+        val rawSusEnd = queueableData.sustainEnd
+        val rawRelBegin = queueableData.releaseBegin
+        val rawRelEnd = queueableData.releaseEnd
+        if (rawSusBegin < 0) {
             // no sustain loop, handle release
-            if (queueableData.releaseBegin < 0) {
+            if (rawRelBegin < 0) {
                 // No loops
-                queueImmediate(queueableData, 0, queueableData.numFrames, timeStamp)
+                queueImmediate(queueableData, 0, totalFrames, timeStamp)
             } else {
-                queueImmediate(queueableData, 0, queueableData.releaseEnd, timeStamp)
-                val size = queueableData.releaseEnd - queueableData.releaseBegin
-                queueLoop(queueableData, queueableData.releaseBegin, size, timeStamp)
+                val relBegin = rawRelBegin.coerceIn(0, totalFrames)
+                val relEnd = rawRelEnd.coerceIn(relBegin, totalFrames)
+                if (relEnd > 0) {
+                    queueImmediate(queueableData, 0, relEnd, timeStamp)
+                }
+                val size = relEnd - relBegin
+                if (size > 0) {
+                    queueLoop(queueableData, relBegin, size, timeStamp)
+                }
             }
         } else {
             // yes sustain loop
-            if (queueableData.sustainEnd > 0) {
-                val frontSize = queueableData.sustainBegin
+            val susBegin = rawSusBegin.coerceIn(0, totalFrames)
+            val susEnd = rawSusEnd.coerceIn(susBegin, totalFrames)
+            if (susEnd > 0) {
                 // Is there an initial portion before the sustain loop?
-                if (frontSize > 0) {
-                    queueImmediate(queueableData, 0, frontSize, timeStamp)
+                if (susBegin > 0) {
+                    queueImmediate(queueableData, 0, susBegin, timeStamp)
                 }
-                val loopSize = queueableData.sustainEnd - queueableData.sustainBegin
+                val loopSize = susEnd - susBegin
                 if (loopSize > 0) {
-                    queueLoop(queueableData, queueableData.sustainBegin, loopSize, timeStamp)
+                    queueLoop(queueableData, susBegin, loopSize, timeStamp)
                 }
             }
         }
@@ -451,27 +466,37 @@ class UnitDataQueuePort(name: String, var numChannels: Int = 1) : UnitPort(name)
      *         stop execution of the unit.
      */
     fun queueOff(queueableData: SequentialData, ifStop: Boolean, timeStamp: TimeStamp) {
-        if (queueableData.sustainBegin >= 0) { /* Sustain loop? */
-            val relSize = queueableData.releaseEnd - queueableData.releaseBegin
-            if (queueableData.releaseBegin < 0) { /* Sustain loop, no release loop. */
-                var susEnd = queueableData.sustainEnd
-                var size = queueableData.numFrames - susEnd
+        val totalFrames = queueableData.numFrames
+        if (totalFrames <= 0) return
+        val rawSusBegin = queueableData.sustainBegin
+        if (rawSusBegin >= 0) { /* Sustain loop? */
+            val rawSusEnd = queueableData.sustainEnd.coerceIn(0, totalFrames)
+            val rawRelBegin = queueableData.releaseBegin
+            val rawRelEnd = queueableData.releaseEnd
+            if (rawRelBegin < 0) { /* Sustain loop, no release loop. */
+                var susEnd = rawSusEnd
+                var size = totalFrames - susEnd
                 if (size <= 0) {
                     size = 1
-                    susEnd = queueableData.numFrames - 1
+                    susEnd = totalFrames - 1
                 }
                 if (ifStop) {
                     queueStop(queueableData, susEnd, size, timeStamp)
                 } else {
                     queue(queueableData, susEnd, size, timeStamp)
                 }
-            } else if (queueableData.releaseBegin > queueableData.sustainEnd) {
-                // Queue gap between sustain and release loop.
-                queue(queueableData, queueableData.sustainEnd, queueableData.releaseEnd - queueableData.sustainEnd, timeStamp)
-                if (relSize > 0) queueLoop(queueableData, queueableData.releaseBegin, relSize, timeStamp)
-            } else if (relSize > 0) {
-                // No gap between sustain and release.
-                queueLoop(queueableData, queueableData.releaseBegin, relSize, timeStamp)
+            } else {
+                val relBegin = rawRelBegin.coerceIn(0, totalFrames)
+                val relEnd = rawRelEnd.coerceIn(relBegin, totalFrames)
+                val relSize = relEnd - relBegin
+                if (relBegin > rawSusEnd) {
+                    // Queue gap between sustain and release loop.
+                    queue(queueableData, rawSusEnd, relEnd - rawSusEnd, timeStamp)
+                    if (relSize > 0) queueLoop(queueableData, relBegin, relSize, timeStamp)
+                } else if (relSize > 0) {
+                    // No gap between sustain and release.
+                    queueLoop(queueableData, relBegin, relSize, timeStamp)
+                }
             }
         }
     }

@@ -151,6 +151,7 @@ fun SegmentedEnvelopeEditor(
     showToolbar: Boolean = true,
     showZoomControls: Boolean = true,
     onChanged: (() -> Unit)? = null,
+    onEnvelopeChanged: ((SegmentedEnvelope) -> Unit)? = null,
 ) {
     val density = LocalDensity.current
     val vertexRadius = with(density) { 8.dp.toPx() }
@@ -254,17 +255,39 @@ fun SegmentedEnvelopeEditor(
         return accTimes.size
     }
 
+    fun clampLoopRange(begin: Int, end: Int, frameCount: Int): Pair<Int, Int> {
+        if (begin < 0 || end < 0 || frameCount <= 0) return -1 to -1
+        val b = begin.coerceIn(0, frameCount)
+        val e = end.coerceIn(b, frameCount)
+        return if (b == 0 && e == 0) -1 to -1 else b to e
+    }
+
     fun writeBack() {
         val n = frames.size
-        if (n > envelope.maxFrames) envelope.allocate(n + 4)
-        else envelope.setNumFrames(0)
+        val (sb, se) = clampLoopRange(sustainBegin, sustainEnd, n)
+        val (rb, re) = clampLoopRange(releaseBegin, releaseEnd, n)
+        sustainBegin = sb
+        sustainEnd = se
+        releaseBegin = rb
+        releaseEnd = re
         val data = FloatArray(n * 2)
         frames.forEachIndexed { i, f -> data[i * 2] = f.duration; data[i * 2 + 1] = f.value }
-        envelope.write(data)
-        envelope.sustainBegin = sustainBegin
-        envelope.sustainEnd   = sustainEnd
-        envelope.releaseBegin = releaseBegin
-        envelope.releaseEnd   = releaseEnd
+        if (onEnvelopeChanged != null) {
+            val snapshot = SegmentedEnvelope(n).apply {
+                if (n > 0) write(data)
+                sustainBegin = sb
+                sustainEnd = se
+                releaseBegin = rb
+                releaseEnd = re
+            }
+            onEnvelopeChanged(snapshot)
+        } else {
+            envelope.replaceData(data, n)
+            envelope.sustainBegin = sb
+            envelope.sustainEnd = se
+            envelope.releaseBegin = rb
+            envelope.releaseEnd = re
+        }
         onChanged?.invoke()
     }
 
@@ -315,6 +338,12 @@ fun SegmentedEnvelopeEditor(
                                 if (isShiftHeld && activeIndex >= 0) {
                                     showHint = false
                                     frames.removeAt(activeIndex)
+                                    val (sb, se) = clampLoopRange(sustainBegin, sustainEnd, frames.size)
+                                    val (rb, re) = clampLoopRange(releaseBegin, releaseEnd, frames.size)
+                                    sustainBegin = sb
+                                    sustainEnd = se
+                                    releaseBegin = rb
+                                    releaseEnd = re
                                     writeBack()
                                     down.consume()
                                     return@awaitEachGesture
@@ -379,7 +408,9 @@ fun SegmentedEnvelopeEditor(
                                         val prevT    = if (activeIndex == 0) 0f else curAcc[activeIndex - 1]
                                         val nextT    = if (activeIndex >= curAcc.size - 1) currentMaxTime
                                                        else curAcc[activeIndex + 1] - MIN_DURATION
-                                        val clampedTime = newTime.coerceIn(prevT + MIN_DURATION, nextT)
+                                        val minT = prevT + MIN_DURATION
+                                        val maxT = maxOf(minT, nextT)
+                                        val clampedTime = newTime.coerceIn(minT, maxT)
                                         frames[activeIndex] = EnvFrame(
                                             clampedTime - prevT,
                                             newValue
