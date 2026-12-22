@@ -32,6 +32,7 @@ object KSynInstrumentLibrary : InstrumentLibrary {
         MinimalSawVoice.getVoiceDescription(),
         NoiseHit.getVoiceDescription(),
         PanningSaw.getVoiceDescription(),
+        ReedVoice.getVoiceDescription(),
         SubtractiveSynthVoice.getVoiceDescription(),
         WaveShapingVoice.getVoiceDescription(),
     )

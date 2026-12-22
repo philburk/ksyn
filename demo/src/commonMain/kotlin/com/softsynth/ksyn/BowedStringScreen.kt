@@ -96,7 +96,7 @@ import kotlin.time.TimeSource
 
 private val NOTE_NAMES = arrayOf("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
 
-private fun formatMidiNote(midiNote: Int): String {
+internal fun formatMidiNote(midiNote: Int): String {
     val name = NOTE_NAMES[((midiNote % 12) + 12) % 12]
     val octave = (midiNote / 12) - 1
     return "$name$octave"
@@ -306,7 +306,7 @@ class BowedStringPlayer : KSynPlayable() {
     }
 }
 
-private fun roundToPlaces(value: Double, places: Int): Double {
+internal fun roundToPlaces(value: Double, places: Int): Double {
     var scale = 1.0
     repeat(places) { scale *= 10.0 }
     return round(value * scale) / scale
@@ -514,7 +514,8 @@ private fun XYBowPad(
     }
 }
 
-private val KEYBOARD_KEY_LIST = listOf(
+/** Keys for playing notes from an ASCII keyboard, starting at C and going up by semitones. */
+internal val KEYBOARD_KEY_LIST = listOf(
     Key.Z, Key.S, Key.X, Key.D, Key.C, Key.V, Key.G, Key.B,
     Key.H, Key.N, Key.J, Key.M, Key.Comma, Key.L, Key.Period, Key.Semicolon, Key.Slash,
 )

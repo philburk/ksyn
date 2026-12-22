@@ -151,10 +151,10 @@ class BowedStringVoice : Circuit(), PitchedVoice {
 
         applyMuteOffset(isMuted = articulation == Articulation.MUTE, timeStamp = timeStamp)
 
-        if (articulation == Articulation.PIZZICATO) {
-            triggerPizzicato(clampedAmp, timeStamp)
-        } else {
-            triggerBowedArticulation(clampedAmp, articulation, timeStamp)
+        when (articulation) {
+            Articulation.PIZZICATO -> triggerPizzicato(clampedAmp, PIZZICATO_AMPLITUDE, timeStamp)
+            Articulation.SNAP -> triggerPizzicato(clampedAmp, SNAP_AMPLITUDE, timeStamp)
+            else -> triggerBowedArticulation(clampedAmp, articulation, timeStamp)
         }
     }
 
@@ -182,7 +182,14 @@ class BowedStringVoice : Circuit(), PitchedVoice {
         val basePressAmp = 0.42 + (0.25 * amplitude)
 
         when (articulation) {
-            Articulation.NORMAL -> {
+            // The other articulations are not implemented for strings yet so play them as NORMAL.
+            Articulation.NORMAL,
+            Articulation.LEGATO,
+            Articulation.TREMOLO,
+            Articulation.GROWL,
+            Articulation.SCOOP,
+            Articulation.FALL,
+            Articulation.DOIT -> {
                 configureEnvelope(
                     env = bowVelocityEnv,
                     attack = 0.025 * scale,
@@ -340,7 +347,7 @@ class BowedStringVoice : Circuit(), PitchedVoice {
                     timeStamp = timeStamp,
                 )
             }
-            Articulation.PIZZICATO -> Unit // Handled by triggerPizzicato.
+            Articulation.PIZZICATO, Articulation.SNAP -> Unit // Handled by triggerPizzicato.
         }
 
         bowVelocityEnv.input.on(timeStamp)
@@ -365,7 +372,7 @@ class BowedStringVoice : Circuit(), PitchedVoice {
         env.amplitude.set(amp, timeStamp)
     }
 
-    private fun triggerPizzicato(amplitude: Double, timeStamp: TimeStamp) {
+    private fun triggerPizzicato(amplitude: Double, strength: Double, timeStamp: TimeStamp) {
         // Lift the bow immediately so the string vibrates freely.
         bowVelocityEnv.release.set(0.005, timeStamp)
         bowPressureEnv.release.set(0.005, timeStamp)
@@ -374,7 +381,7 @@ class BowedStringVoice : Circuit(), PitchedVoice {
         bowVelocityEnv.input.off(timeStamp)
         bowPressureEnv.input.off(timeStamp)
 
-        pizzicatoEnvelope.amplitude.set(PIZZICATO_AMPLITUDE * (0.4 + (0.6 * amplitude)), timeStamp)
+        pizzicatoEnvelope.amplitude.set(strength * (0.4 + (0.6 * amplitude)), timeStamp)
         pizzicatoEnvelope.input.trigger(timeStamp)
     }
 
@@ -395,6 +402,7 @@ class BowedStringVoice : Circuit(), PitchedVoice {
         private const val PIZZICATO_ATTACK = 0.001
         private const val PIZZICATO_DECAY = 0.001
         private const val PIZZICATO_AMPLITUDE = 0.60
+        private const val SNAP_AMPLITUDE = 0.95
 
         internal const val MUTE_AMPLITUDE_SCALE = 0.70
         internal const val MUTE_BRIGHTNESS_SCALE = 0.45

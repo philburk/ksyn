@@ -86,6 +86,9 @@ class HomeScreen : Screen {
                     onClick = { navigator.push(BowedStringScreen()) }
                 ) { Text("Bowed String") }
                 Button(
+                    onClick = { navigator.push(ReedScreen()) }
+                ) { Text("Reed") }
+                Button(
                     onClick = { navigator.push(FullDuplexScreen()) }
                 ) { Text("Full Duplex") }
             }
