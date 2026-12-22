@@ -140,7 +140,8 @@ class BowedStringVoice : Circuit(), PitchedVoice {
         timeStamp: TimeStamp,
         articulation: Articulation,
     ) {
-        isEnabled = true
+        // Wait until the note starts. A voice that was enabled early would be silent and disable itself.
+        p2f.input.scheduleCommand(timeStamp.time) { isEnabled = true }
 
         notePitch = pitch
         notePitchBend = 0.0

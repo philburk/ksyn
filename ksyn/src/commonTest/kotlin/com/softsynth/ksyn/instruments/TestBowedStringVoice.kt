@@ -343,6 +343,59 @@ class TestBowedStringVoice {
         engine.stop()
     }
 
+    /** A voice must not disable itself while waiting for a note that was scheduled in advance. */
+    @Test
+    fun testScheduledArticulationsSpeak() {
+        for (articulation in listOf(Articulation.NORMAL, Articulation.PIZZICATO, Articulation.SNAP)) {
+            val engine = KSyn.createSynthesizer() as SynthesisEngine
+            engine.start()
+            val voice = BowedStringVoice()
+            val recorder = Recorder()
+            engine.add(voice)
+            engine.add(recorder)
+            voice.getOutputPort().connect(recorder.input)
+            recorder.start()
+
+            voice.noteOn(62.0, 0.6, TimeStamp(0.5), articulation)
+            voice.noteOff(TimeStamp(0.8))
+            advance(engine, 0.4)
+            assertFalse(voice.isEnabled, "$articulation should not use the CPU before the note starts")
+            assertTrue(rms(recorder.samples) < 1.0e-6, "$articulation should be silent before the note starts")
+
+            val waitingFrames = recorder.samples.size
+            advance(engine, 0.4)
+            val activeRms = rms(recorder.samples, waitingFrames, recorder.samples.size)
+            assertTrue(activeRms > 0.005, "$articulation should sound when scheduled in advance, got RMS=$activeRms")
+
+            voice.decay.set(0.05)
+            advance(engine, 0.8)
+            assertFalse(voice.isEnabled, "$articulation should auto-disable after the note")
+            engine.stop()
+        }
+    }
+
+    @Test
+    fun testAllLibraryInstrumentsPlayScheduledNotes() {
+        val silent = mutableListOf<String>()
+        for (desc in KSynInstrumentLibrary.voiceDescriptions) {
+            val engine = KSyn.createSynthesizer() as SynthesisEngine
+            engine.start()
+            val instrument = desc.createPolyphonicInstrument(engine, 4)
+            engine.add(instrument)
+            val recorder = Recorder()
+            engine.add(recorder)
+            instrument.getOutputPort().connect(0, recorder.input, 0)
+            recorder.start()
+
+            instrument.noteOn(60, 60.0, 0.6, TimeStamp(0.5))
+            advance(engine, 0.85)
+            val activeRms = rms(recorder.samples, (0.5 * engine.frameRate).toInt(), recorder.samples.size)
+            if (activeRms <= 0.002) silent.add("${desc.name} RMS=$activeRms")
+            engine.stop()
+        }
+        assertTrue(silent.isEmpty(), "Silent when scheduled in advance: $silent")
+    }
+
     @Test
     fun testAllLibraryInstrumentsSpeakInPolyphonicInstrument() {
         for (desc in KSynInstrumentLibrary.voiceDescriptions) {
