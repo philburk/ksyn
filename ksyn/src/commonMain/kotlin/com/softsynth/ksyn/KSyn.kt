@@ -59,8 +59,8 @@ inline fun Number.toSample(): AudioSample = this.toFloat()
 object KSyn {
     // Update these for every release.
     // The version numbers were reset when porting from JSyn to KSyn.
-    // The version numbers here should match the version in ksyn/build.gradle.kts
-    // and ksyn-compose/build.gradle.kts.
+    // The top level build.gradle.kts reads the MAJOR, MINOR and REVISION numbers from this file
+    // and uses them for the version of the published libraries. So keep them as simple constants.
     private const val VERSION_MAJOR = 1
     private const val VERSION_MINOR = 3
     private const val VERSION_REVISION = 6

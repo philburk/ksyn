@@ -42,7 +42,8 @@ in your IDE's toolbar or run it directly from the terminal:
 
 ### Publish to Maven Local
 
-You can find the version numbers in "ksyn/build.gradle.kts" and in "ksyn/src/commonMain/kotlin/com/softsynth/ksyn/KSyn.kt".
+You can find the version numbers in "ksyn/src/commonMain/kotlin/com/softsynth/ksyn/KSyn.kt".
+The Gradle build reads them from there.
 If you are just using KSyn then do not change these numbers.
 
 ```
