@@ -98,6 +98,8 @@ That reduced the jumps from 455 to 3 in a test of 24360 notes. All three were on
 * That only changes the loudness by about 4 dB, so a second envelope controls the loudness of the output.
 * The tongue makes a puff of noise. It also stops the breath for a moment if the previous note is still sounding.
 * `LEGATO` only changes the pitch, if the previous note is still held. Otherwise the note is tongued.
+* `ReedInstrument` is a `MonophonicInstrument`. It sounds as long as any note is held.
+  Releasing a note slurs back to the most recent note that is still held, so trills work.
 * Vibrato starts after a delay. It mostly changes the pitch, and slightly changes the breath.
 * All decisions about a note are made in a command that runs at the time of the note.
   They depend on whether another note is held at that time.

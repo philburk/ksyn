@@ -336,7 +336,7 @@ open class PolyphonicInstrument(
 
     // synchronized not strictly needed here since VoiceAllocator isn't explicitly synchronized,
     // but in a concurrent layout we'd leave it atomic checking state
-    fun isOn(tag: Int): Boolean {
+    open fun isOn(tag: Int): Boolean {
         return voiceAllocator.isOn(tag)
     }
 }

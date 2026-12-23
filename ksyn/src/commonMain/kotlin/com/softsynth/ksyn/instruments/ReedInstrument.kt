@@ -18,8 +18,7 @@ package com.softsynth.ksyn.instruments
 
 import com.softsynth.ksyn.Synthesizer
 import com.softsynth.ksyn.unitgen.ModalBody
-import com.softsynth.ksyn.voices.PitchedVoice
-import com.softsynth.ksyn.voices.PolyphonicInstrument
+import com.softsynth.ksyn.voices.MonophonicInstrument
 
 /**
  * Reed instrument with a single [ReedVoice] followed by a [ModalBody].
@@ -30,14 +29,15 @@ import com.softsynth.ksyn.voices.PolyphonicInstrument
  *
  * When notes overlap, the new note takes over the voice.
  * Releasing the old note after that does not stop the new note.
+ * Releasing the new note first makes a slur back to the old note, so you can play trills.
  */
 class ReedInstrument private constructor(
     synth: Synthesizer,
     val reedVoice: ReedVoice,
     val modalBody: ModalBody,
-) : PolyphonicInstrument(
+) : MonophonicInstrument(
     synth = synth,
-    voices = arrayOf<PitchedVoice>(reedVoice),
+    voice = reedVoice,
     sharedProcessor = modalBody,
 ) {
     constructor(synth: Synthesizer) : this(synth, ReedVoice(), ModalBody(REED_MODES))

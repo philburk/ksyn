@@ -377,6 +377,50 @@ class TestReedVoice {
     }
 
     @Test
+    fun testReturnsToHeldNoteWithoutGap() {
+        val player = Player()
+        player.on(60)
+        player.advance(0.5)
+        player.on(64)
+        player.advance(0.5)
+        player.off(64)
+        player.advance(0.5)
+        assertPitch(64.0, player.pitch(0.7, 0.95), "Second note")
+        assertPitch(60.0, player.pitch(1.2, 1.45), "Should return to the held note")
+        val steady = player.rms(1.2, 1.45)
+        assertTrue(steady > 0.05, "Held note should sound, got $steady")
+        val quietest = player.quietest(0.95, 1.2)
+        assertTrue(quietest > steady * 0.3, "Should slur without a gap, got $quietest and $steady")
+
+        player.off(60)
+        player.advance(0.4)
+        assertTrue(player.rms(1.8, 1.9) < 0.001, "Should stop when both are released")
+        player.advance(0.5)
+        assertFalse(player.instrument.reedVoice.isEnabled, "Voice should be disabled when finished")
+    }
+
+    @Test
+    fun testTrill() {
+        val player = Player()
+        player.on(67)
+        player.advance(0.5)
+        repeat(8) {
+            player.on(69)
+            player.advance(0.08)
+            player.off(69)
+            player.advance(0.08)
+        }
+        // Each new note is tongued, which stops the breath for a moment. But the returns are slurred.
+        repeat(8) { index ->
+            val released = 0.58 + (index * 0.16)
+            val quietest = player.quietest(released, released + 0.075)
+            assertTrue(quietest > 0.03, "Return $index should not have a gap, got $quietest")
+        }
+        player.advance(0.5)
+        assertPitch(67.0, player.pitch(2.0, 2.25), "Should end on the held note")
+    }
+
+    @Test
     fun testNotesScheduledInTheFuture() {
         val player = Player()
         // Play a short phrase with a gap, all requested in advance.
