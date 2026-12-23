@@ -114,6 +114,9 @@ class ReedPipe(
     private var isDamping = false
     private var boreGain = 1.0f
 
+    // Keep the old tuning until the previous note has been cleared from the bore.
+    private var isTuningHeld = false
+
     // The bore is dark when this is below 0.0, then becomes bright, and is finished at 1.0.
     // It starts to increase when the vibration becomes strong.
     private var openness = 1.0
@@ -181,7 +184,9 @@ class ReedPipe(
         var borePeak = 0.0f
         // Drain the DC quickly when the breath stops so that low notes can be disabled sooner.
         val drain = if (isOnsetArmed) steadyCoefficient * QUIET_DRAIN_SCALE else steadyCoefficient
-        val damping = if (isDamping) (framePeriod / DAMPING_SECONDS).toFloat() else 0.0f
+        // Fade the bore out when the breath stops, then back in after it has been cleared.
+        val targetGain = if (isDamping) 0.0f else 1.0f
+        val gainRate = (framePeriod / DAMPING_SECONDS).toFloat()
 
         for (i in 0 until Synthesizer.FRAMES_PER_BLOCK) {
             val noise = turbulence.nextRandomDouble().toFloat() * breathNoises[i]
@@ -190,7 +195,7 @@ class ReedPipe(
             val pressure = min(max(push + inputs[i], -MAX_BREATH_PRESSURE), MAX_BREATH_PRESSURE)
 
             // The open end of the bore reflects with inversion and loses high frequencies.
-            boreGain -= damping * boreGain
+            boreGain += gainRate * (targetGain - boreGain)
             val fromBell = -LOOP_GAIN * boreGain * boreFilter.process(longDelay.read())
             val borePressure = fromBell - (boreGain * shortDelay.read())
 
@@ -226,7 +231,19 @@ class ReedPipe(
         }
     }
 
+    /**
+     * Ignore changes to the [frequency], [conicity] and [brightness] until the previous note is gone.
+     * Suddenly changing the length of the bore while it is still vibrating would make a click.
+     *
+     * Only call this from a synthesizer command, when the breath is about to be stopped or has already stopped.
+     * This does nothing if the bore is already clear.
+     */
+    internal fun holdTuningUntilClear() {
+        isTuningHeld = isDamping || !isOnsetArmed
+    }
+
     private fun updateBlockParameters() {
+        if (isTuningHeld) return
         val currentFrequency = frequency.getValues()[0].toDouble()
         val currentConicity = conicity.getValues()[0].toDouble()
         val currentBrightness = brightness.getValues()[0].toDouble()
@@ -328,6 +345,7 @@ class ReedPipe(
     /** Silence the pipe by clearing the delay lines and filters. */
     fun clear() {
         clearBore()
+        boreGain = 1.0f
         isOnsetArmed = true
         onsetPhase = 1.0
         openness = 1.0
@@ -342,7 +360,9 @@ class ReedPipe(
         boreFilter.clear()
         steadyPressure = 0.0f
         isDamping = false
-        boreGain = 1.0f
+        isTuningHeld = false
+        // The breath may already be flowing, so let it into the bore gradually.
+        boreGain = 0.0f
     }
 
     companion object {

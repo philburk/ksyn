@@ -92,6 +92,14 @@ and up to 10% on the oboe. There were two causes.
 
 That reduced the jumps from 455 to 3 in a test of 24360 notes. All three were on the oboe.
 
+### Clicks Between Close Notes
+
+A tongued note that started within about 30 msec of the previous one made a click. There were two causes.
+
+* The pitch changed while the previous note was still ringing, which suddenly changed the length of the bore.
+  Now the pipe keeps its old tuning until the previous note has been damped and cleared.
+* After it was cleared, the bore opened at full strength when the breath was already flowing. Now it fades in.
+
 ## Playing a Note
 
 * The reed is silent when the breath is below about 0.5. The amplitude of a note is mapped to a breath of 0.62 to 0.90.

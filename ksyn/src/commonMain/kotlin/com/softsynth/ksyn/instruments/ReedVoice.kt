@@ -255,6 +255,8 @@ class ReedVoice : Circuit(), PitchedVoice {
             if (breathEnvelope.output.getValues()[0] > BREATH_FLOWING) {
                 control.stopReed(style.attack * activePreset.attackScale)
             }
+            // The previous note may still be ringing, so change the pitch after it has stopped.
+            reedPipe.holdTuningUntilClear()
             control.tongueLevel = style.tongue.toFloat()
             tongueEnvelope.attack.set(style.tongueAttack)
             tongueEnvelope.decay.set(style.tongueDecay)

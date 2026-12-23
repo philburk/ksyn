@@ -105,6 +105,14 @@ class TestReedVoice {
             return result
         }
 
+        /** Largest third difference, which is small for a dark tone but large if there is a click. */
+        fun roughness(start: Double, end: Double): Double {
+            val samples = section(start, end)
+            return (3 until samples.size).maxOf { i ->
+                abs(samples[i] - (3.0 * samples[i - 1]) + (3.0 * samples[i - 2]) - samples[i - 3])
+            }
+        }
+
         /**
          * Measure the pitch in semitones using autocorrelation.
          * This will be an octave high if the pipe is in the wrong register.
@@ -374,6 +382,29 @@ class TestReedVoice {
         assertTrue(player.rms(1.15, 1.25) < 0.001, "New note should stop when released")
         player.advance(0.5)
         assertFalse(player.instrument.reedVoice.isEnabled, "Voice should be disabled when finished")
+    }
+
+    /** The previous note is still ringing when the next one starts, so changing the pitch too soon makes a click. */
+    @Test
+    fun testCloseNotesDoNotClick() {
+        val problems = mutableListOf<String>()
+        for ((from, to) in listOf(60 to 62, 62 to 60, 67 to 72, 72 to 64)) {
+            for (gap in listOf(0.0, 0.005, 0.01, 0.02, 0.03)) {
+                val player = Player(presetIndex("Clarinet"))
+                player.instrument.setPort("BreathNoise", 0.0)
+                player.on(from)
+                player.advance(0.5)
+                player.off(from)
+                player.advance(gap)
+                val start = player.now.time
+                player.on(to)
+                player.advance(0.5)
+                val steady = maxOf(player.roughness(0.3, 0.45), player.roughness(start + 0.3, start + 0.45))
+                val change = player.roughness(start - 0.001, start + 0.04)
+                if (change > steady * 1.5) problems.add("$from to $to, gap=$gap: $change vs $steady")
+            }
+        }
+        assertTrue(problems.isEmpty(), problems.joinToString("\n", prefix = "\n"))
     }
 
     @Test
