@@ -36,10 +36,8 @@ class GrainSourceSine : GrainCommon(), GrainSource {
     }
 
     override fun next(): AudioSample {
-        phase += phaseIncrement
-        if (phase > 1.0) {
-            phase -= 2.0
-        }
+        // The rate can be negative or very high.
+        phase = UnitGenerator.wrapPhase(phase + phaseIncrement)
         return SineOscillator.fastSin(phase).toFloat()
     }
 

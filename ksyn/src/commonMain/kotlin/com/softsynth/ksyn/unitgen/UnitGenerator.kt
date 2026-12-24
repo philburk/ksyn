@@ -6,6 +6,7 @@ import com.softsynth.ksyn.ports.UnitInputPort
 import com.softsynth.ksyn.ports.UnitOutputPort
 import com.softsynth.ksyn.ports.UnitPort
 import com.softsynth.ksyn.shared.time.TimeStamp
+import kotlin.math.floor
 import kotlin.math.pow
 
 /**
@@ -35,6 +36,25 @@ abstract class UnitGenerator {
 
         // Global ID counter
         private var nextId = 0
+
+        /**
+         * Wrap a phase of any size into the range -1.0 to +1.0, which is one cycle.
+         * This is called for every sample. Wrapping once is almost always enough, so the more
+         * expensive floor() is only used when it is not.
+         */
+        internal fun wrapPhase(phase: Double): Double {
+            var wrapped = phase
+            if (phase >= 1.0) {
+                wrapped -= 2.0
+                if (wrapped >= 1.0) wrapped = wrapManyCycles(wrapped)
+            } else if (phase < -1.0) {
+                wrapped += 2.0
+                if (wrapped < -1.0) wrapped = wrapManyCycles(wrapped)
+            }
+            return wrapped
+        }
+
+        private fun wrapManyCycles(phase: Double): Double = phase - (2.0 * floor((phase + 1.0) * 0.5))
     }
 
     val id: Int = nextId++
@@ -127,13 +147,7 @@ abstract class UnitGenerator {
     }
 
     protected fun incrementWrapPhase(phase: Double, increment: Double): Double {
-        var currentPhase = phase + increment
-        if (currentPhase >= 1.0) {
-            currentPhase -= 2.0
-        } else if (currentPhase < -1.0) {
-            currentPhase += 2.0
-        }
-        return currentPhase
+        return wrapPhase(phase + increment)
     }
 
     /** Calculate rate based on phase going from 0.0 to 1.0 in time. */

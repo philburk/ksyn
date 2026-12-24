@@ -60,8 +60,10 @@ open class SineOscillator : UnitOscillator {
     companion object {
         /**
          * Calculate sine using Taylor expansion. Do not use values outside the range.
+         * The phase must be coerced into the range of -1 to +1 before calling this method.
+         * Otherwise the sine wave will be very distorted.
          *
-         * @param currentPhase in the range of -1.0 to +1.0 for one cycle
+         * @param currentPhase must be in the range of -1.0 to +1.0 for one cycle
          */
         fun fastSin(currentPhase: Double): Double {
             // Factorial constants so code is easier to read.
@@ -71,7 +73,9 @@ open class SineOscillator : UnitOscillator {
             val IF9 = IF7 / (8 * 9)
             val IF11 = IF9 / (10 * 11)
 
-            /* Wrap phase back into region where results are more accurate. */
+            /* Fold the outer halves of the cycle toward zero, where the Taylor expansion is accurate.
+             * This uses sin(PI - x) = sin(x). It does not wrap a phase that is out of range.
+             */
             val yp = if (currentPhase > 0.5) {
                 1.0 - currentPhase
             } else if (currentPhase < -0.5) {

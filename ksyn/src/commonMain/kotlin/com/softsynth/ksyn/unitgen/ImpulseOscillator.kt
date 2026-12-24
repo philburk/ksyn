@@ -34,23 +34,14 @@ class ImpulseOscillator : UnitOscillator() {
         // Variables have a single value.
         var currentPhase: Double = phase.getValue(0).toDouble()
 
-        val inverseNyquist: Double = synthesisEngine?.getInverseNyquist()?.toDouble() ?: 0.0
-
         for (i in 0..<Synthesizer.FRAMES_PER_BLOCK) {
             /* Generate sawtooth phasor to provide phase for impulse generation. */
-            val phaseIncrement = frequencies[i].toDouble() * inverseNyquist
-            currentPhase += phaseIncrement
+            val phaseIncrement = convertFrequencyToPhaseIncrement(frequencies[i].toDouble())
+            val nextPhase = currentPhase + phaseIncrement
+            currentPhase = wrapPhase(nextPhase)
 
-            val ampl = amplitudes[i].toDouble()
-            var result = 0.0
-            if (currentPhase >= 1.0) {
-                currentPhase -= 2.0
-                result = ampl
-            } else if (currentPhase < -1.0) {
-                currentPhase += 2.0
-                result = ampl
-            }
-            outputs[i] = result.toSample()
+            // Output an impulse whenever the phase wraps.
+            outputs[i] = (if (currentPhase != nextPhase) amplitudes[i].toDouble() else 0.0).toSample()
         }
 
         // Value needs to be saved for next time.
