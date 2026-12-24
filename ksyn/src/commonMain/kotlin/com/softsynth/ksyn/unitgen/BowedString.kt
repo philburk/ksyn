@@ -263,7 +263,7 @@ class BowedString(
             val framesNeeded = max(period, autoDisableQuietTime * frameRate)
             if (quietFrames >= framesNeeded) {
                 clear()
-                (autoDisableTarget ?: this).isEnabled = false
+                (autoDisableTarget ?: this).disableAtEndOfBlock()
             }
         } else {
             quietFrames = 0

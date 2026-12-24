@@ -79,8 +79,32 @@ abstract class UnitGenerator {
     open var isEnabled: Boolean = true
         set(value) {
             field = value
+            isDisablePending = false
             if (!value) flattenOutputs()
         }
+
+    /** True if this will be disabled at the end of the block. Setting [isEnabled] cancels it. */
+    internal var isDisablePending = false
+
+    /**
+     * Disable this unit when the engine has finished the current block.
+     *
+     * A unit that decides in generate() that it or its circuit has finished should call this instead
+     * of setting [isEnabled] to false. The other units in the circuit may still have to generate
+     * this block. If they did that after their outputs were flattened then the block would be
+     * read over and over, which makes a tone at the block rate.
+     *
+     * Setting [isEnabled] to true before the end of the block will cancel this.
+     */
+    fun disableAtEndOfBlock() {
+        val engine = synthesisEngine
+        if (engine == null) {
+            isEnabled = false // There is nothing to run it later.
+        } else if (!isDisablePending) {
+            isDisablePending = true
+            engine.disableAtEndOfBlock(this)
+        }
+    }
 
     val frameRate: Double
         get() = synthesisEngine?.frameRate?.toDouble() ?: 44100.0

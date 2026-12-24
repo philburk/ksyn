@@ -122,7 +122,7 @@ open class UnitGatePort(name: String) : UnitInputPort(1, name) {
      */
     fun checkAutoDisable() {
         if (isAutoDisableEnabled) {
-            getGatedUnit().isEnabled = false
+            getGatedUnit().disableAtEndOfBlock()
         }
     }
 

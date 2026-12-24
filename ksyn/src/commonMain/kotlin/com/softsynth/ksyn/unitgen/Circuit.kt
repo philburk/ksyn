@@ -60,6 +60,7 @@ open class Circuit : UnitGenerator() {
     override var isEnabled: Boolean = true
         set(enabled) {
             field = enabled
+            isDisablePending = false
             for (unit in units) {
                 unit.isEnabled = enabled
             }

@@ -44,8 +44,12 @@ abstract class QueueDataCommand(
         super.numFrames = numFrames
     }
 
+    /** If true then a sustain comes after this block, so it is not the end even if it uses the last frame. */
+    internal var isSustainNext: Boolean = false
+
     open val isEndBlock: Boolean
         get() {
+            if (isSustainNext) return false
             if (numLoops == UnitDataQueuePort.LOOP_IF_LAST || numLoops > 0) return false
             if (isAutoStop) return true
             val data = sequentialData ?: return true

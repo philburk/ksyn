@@ -93,6 +93,9 @@ class SynthesisEngine() : Synthesizer {
     private val stoppingUnitList = mutableListOf<UnitGenerator>()
     private val stoppingUnitListMutex = Mutex()
 
+    // Units to be disabled at the end of the block. Only used when synthesizing.
+    private val disablingUnitList = mutableListOf<UnitGenerator>()
+
     private var loadAnalyzer: LoadAnalyzer? = LoadAnalyzer()
     private val audioTasks = mutableListOf<Runnable>()
 
@@ -318,6 +321,22 @@ class SynthesisEngine() : Synthesizer {
             }
             stoppingUnitList.clear()
         }
+        disablePendingUnits()
+    }
+
+    /** Called by a UnitGenerator while it is generating. */
+    internal fun disableAtEndOfBlock(unit: UnitGenerator) {
+        disablingUnitList.add(unit)
+    }
+
+    /** Every unit has generated its block, so now the outputs can be flattened. */
+    private fun disablePendingUnits() {
+        if (disablingUnitList.isEmpty()) return
+        for (unit in disablingUnitList) {
+            // It may have been enabled again after it asked to be disabled.
+            if (unit.isDisablePending) unit.isEnabled = false
+        }
+        disablingUnitList.clear()
     }
 
     fun getInputBuffer(i: Int): AudioBuffer {

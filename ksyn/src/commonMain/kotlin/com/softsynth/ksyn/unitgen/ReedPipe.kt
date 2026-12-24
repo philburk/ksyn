@@ -319,7 +319,7 @@ class ReedPipe(
             val framesNeeded = max(maxLoopFrames, autoDisableQuietTime * frameRate)
             if (quietFrames >= framesNeeded) {
                 clear()
-                (autoDisableTarget ?: this).isEnabled = false
+                (autoDisableTarget ?: this).disableAtEndOfBlock()
             }
         } else {
             quietFrames = 0

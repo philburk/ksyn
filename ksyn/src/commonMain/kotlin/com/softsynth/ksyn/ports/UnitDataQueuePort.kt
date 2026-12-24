@@ -448,7 +448,11 @@ class UnitDataQueuePort(name: String, var numChannels: Int = 1) : UnitPort(name)
             if (susEnd > 0) {
                 // Is there an initial portion before the sustain loop?
                 if (susBegin > 0) {
-                    queueImmediate(queueableData, 0, susBegin, timeStamp)
+                    val command = createQueueDataCommand(queueableData, 0, susBegin)
+                    command.isImmediate = true
+                    // If the sustain loop is empty then hold here until queueOff().
+                    command.isSustainNext = true
+                    scheduleCommand(timeStamp.time) { command.run() }
                 }
                 val loopSize = susEnd - susBegin
                 if (loopSize > 0) {
@@ -546,7 +550,7 @@ class UnitDataQueuePort(name: String, var numChannels: Int = 1) : UnitPort(name)
      */
     fun checkAutoDisable() {
         if (isAutoDisableEnabled && !hasMore()) {
-            getTargetUnit()?.isEnabled = false
+            getTargetUnit()?.disableAtEndOfBlock()
         }
     }
 
