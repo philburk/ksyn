@@ -199,6 +199,102 @@ class TestBowedStringVoice {
         assertTrue(mutedRms in 0.005..tenutoRms * 0.85, "Mute ($mutedRms) should be softer than Tenuto ($tenutoRms)")
     }
 
+    /**
+     * Play the same pitch four times and measure how far the level drops when each note starts.
+     * @param gap seconds between the notes, or null if the notes are never turned off
+     * @return the lowest level near the start of each repeated note, relative to the previous note
+     */
+    private fun measureDips(
+        presetIndex: Int,
+        pitch: Double,
+        articulation: Articulation,
+        gap: Double? = null,
+    ): List<Double> {
+        val engine = KSyn.createSynthesizer() as SynthesisEngine
+        engine.start()
+        val instrument = BowedStringInstrument(engine)
+        val recorder = Recorder()
+        engine.add(instrument)
+        engine.add(recorder)
+        instrument.getOutputPort().connect(recorder.input)
+        instrument.usePreset(presetIndex)
+        recorder.start()
+
+        val beat = 0.5
+        val starts = mutableListOf<Int>()
+        repeat(4) {
+            starts.add(recorder.samples.size)
+            instrument.noteOn(pitch.toInt(), pitch, 0.8, TimeStamp(engine.currentTime), articulation)
+            advance(engine, beat - (gap ?: 0.0))
+            if (gap != null) {
+                instrument.noteOff(pitch.toInt(), TimeStamp(engine.currentTime))
+                advance(engine, gap)
+            }
+        }
+        engine.stop()
+
+        val rate = engine.frameRate.toDouble()
+        val window = (0.02 * rate).toInt()
+        return starts.drop(1).map { start ->
+            val noteEnd = start - ((gap ?: 0.0) * rate).toInt()
+            val steady = rms(recorder.samples, noteEnd - (0.2 * rate).toInt(), noteEnd - window)
+            val lowest = (0 until (0.1 * rate).toInt() step 100).minOf {
+                rms(recorder.samples, start + it, start + it + window)
+            }
+            // The new note must reach full level again.
+            val restored = rms(recorder.samples, start + (0.25 * rate).toInt(), start + (0.4 * rate).toInt())
+            assertTrue(restored > steady * 0.6, "Repeated note should sound: $restored vs $steady")
+            lowest / steady
+        }
+    }
+
+    /** Repeated notes used to sound like one long note because the bow never stopped. */
+    @Test
+    fun testRepeatedNotesAreSeparate() {
+        val pitches = listOf(67.0, 67.0, 55.0, 43.0) // Violin, Viola, Cello, DoubleBass
+        for (presetIndex in pitches.indices) {
+            val name = BowedStringVoice.presetNames[presetIndex]
+            for (gap in listOf(null, 0.0, 0.05)) {
+                val dips = measureDips(presetIndex, pitches[presetIndex], Articulation.NORMAL, gap)
+                assertTrue(dips.all { it < 0.6 }, "$name notes should be separate with gap=$gap, got $dips")
+            }
+        }
+    }
+
+    @Test
+    fun testLegatoDoesNotStopTheBow() {
+        for (presetIndex in 0..1) {
+            val dips = measureDips(presetIndex, 67.0, Articulation.LEGATO)
+            assertTrue(dips.all { it > 0.9 }, "Legato should be continuous, got $dips")
+        }
+    }
+
+    @Test
+    fun testRepeatedNotesScheduledInAdvanceAreSeparate() {
+        val engine = KSyn.createSynthesizer() as SynthesisEngine
+        engine.start()
+        val voice = BowedStringVoice()
+        val recorder = Recorder()
+        engine.add(voice)
+        engine.add(recorder)
+        voice.getOutputPort().connect(recorder.input)
+        recorder.start()
+
+        voice.noteOn(67.0, 0.8, TimeStamp(0.1), Articulation.NORMAL)
+        voice.noteOn(67.0, 0.8, TimeStamp(0.6), Articulation.NORMAL)
+        advance(engine, 1.0)
+
+        val rate = engine.frameRate.toDouble()
+        val steady = rms(recorder.samples, (0.4 * rate).toInt(), (0.58 * rate).toInt())
+        val lowest = (0 until (0.1 * rate).toInt() step 100).minOf {
+            val start = (0.6 * rate).toInt() + it
+            rms(recorder.samples, start, start + (0.02 * rate).toInt())
+        }
+        assertTrue(steady > 0.01, "First note should sound, got $steady")
+        assertTrue(lowest < steady * 0.6, "Scheduled notes should be separate: $lowest vs $steady")
+        engine.stop()
+    }
+
     @Test
     fun testRapidPizzicatoRetriggersCleanly() {
         val engine = KSyn.createSynthesizer() as SynthesisEngine

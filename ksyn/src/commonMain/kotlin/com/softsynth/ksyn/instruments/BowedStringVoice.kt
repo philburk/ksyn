@@ -32,11 +32,16 @@ import com.softsynth.ksyn.voices.Articulation
 import com.softsynth.ksyn.voices.PitchedVoice
 import com.softsynth.ksyn.voices.PolyphonicInstrument
 import com.softsynth.ksyn.voices.VoiceDescription
+import com.softsynth.math.AudioMath
+import kotlin.math.max
 
 /**
  * Physical-modeling bowed string voice using a [BowedString] digital waveguide,
  * with [EnvelopeDAHDSR] envelopes shaping bow velocity and bow pressure according
  * to the requested [Articulation].
+ *
+ * If the string is still sounding when a new note starts then the bow stops briefly
+ * so that the notes are separate. Use [Articulation.LEGATO] to play without stopping the bow.
  *
  * This voice models a single string without an acoustic body resonator. When assembled
  * into a [BowedStringInstrument] (via [getVoiceDescription] / [BowedStringInstrument]),
@@ -60,6 +65,7 @@ class BowedStringVoice : Circuit(), PitchedVoice {
     private val p2f = PitchToFrequency()
     private val bowVelocityEnv = EnvelopeDAHDSR()
     private val bowPressureEnv = EnvelopeDAHDSR()
+    private val bowControl = BowPlayerControl()
     private val pizzicatoEnvelope = EnvelopeAttackDecay()
     private val pizzicatoNoise = WhiteNoise()
     private val brightnessControl = PassThrough()
@@ -82,6 +88,7 @@ class BowedStringVoice : Circuit(), PitchedVoice {
         add(p2f)
         add(bowVelocityEnv)
         add(bowPressureEnv)
+        add(bowControl)
         add(pizzicatoEnvelope)
         add(pizzicatoNoise)
         add(brightnessControl)
@@ -91,7 +98,9 @@ class BowedStringVoice : Circuit(), PitchedVoice {
 
         p2f.output.connect(bowedString.frequency)
 
-        bowVelocityEnv.output.connect(bowedString.bowVelocity)
+        bowVelocityEnv.output.connect(bowControl.input)
+        bowControl.output.connect(bowedString.bowVelocity)
+        bowControl.damping.connect(bowedString.fingerDamping)
         bowPressureEnv.output.connect(bowedString.bowPressure)
         pizzicatoEnvelope.attack.set(PIZZICATO_ATTACK)
         pizzicatoEnvelope.decay.set(PIZZICATO_DECAY)
@@ -155,7 +164,33 @@ class BowedStringVoice : Circuit(), PitchedVoice {
         when (articulation) {
             Articulation.PIZZICATO -> triggerPizzicato(clampedAmp, PIZZICATO_AMPLITUDE, timeStamp)
             Articulation.SNAP -> triggerPizzicato(clampedAmp, SNAP_AMPLITUDE, timeStamp)
-            else -> triggerBowedArticulation(clampedAmp, articulation, timeStamp)
+            else -> {
+                triggerBowedArticulation(clampedAmp, articulation, timeStamp)
+                changeBow(pitch, articulation, timeStamp)
+            }
+        }
+    }
+
+    /**
+     * Stop the bow briefly if the string is still sounding from a previous note.
+     * Otherwise the bow would keep moving and repeated notes would sound like one long note.
+     */
+    private fun changeBow(pitch: Double, articulation: Articulation, timeStamp: TimeStamp) {
+        // Wait until the note starts because this depends on what the string is doing at that time.
+        bowControl.input.scheduleCommand(timeStamp.time) {
+            val isStopNeeded = articulation != Articulation.LEGATO && bowedString.level > SOUNDING_LEVEL
+            val stopSeconds = if (isStopNeeded) {
+                // Low notes need more time because a wave is only damped when it passes the bow.
+                max(MIN_STOP_SECONDS, STOP_PERIODS / AudioMath.pitchToFrequency(pitch))
+            } else {
+                0.0
+            }
+            // Press on the string while the bow is stopped, and then do the whole stroke.
+            bowVelocityEnv.delay.set(stopSeconds)
+            bowPressureEnv.hold.set(bowPressureEnv.hold.get(0) + stopSeconds)
+            if (isStopNeeded) {
+                bowControl.changeBow(stopSeconds, bowVelocityEnv.attack.get(0).toDouble())
+            }
         }
     }
 
@@ -404,6 +439,13 @@ class BowedStringVoice : Circuit(), PitchedVoice {
         private const val PIZZICATO_DECAY = 0.001
         private const val PIZZICATO_AMPLITUDE = 0.60
         private const val SNAP_AMPLITUDE = 0.95
+
+        /** The bow is stopped for a new note if the string is louder than this. */
+        private const val SOUNDING_LEVEL = 0.003f
+
+        // Increase these to make repeated notes more separate.
+        private const val MIN_STOP_SECONDS = 0.008
+        private const val STOP_PERIODS = 1.5
 
         internal const val MUTE_AMPLITUDE_SCALE = 0.70
         internal const val MUTE_BRIGHTNESS_SCALE = 0.45

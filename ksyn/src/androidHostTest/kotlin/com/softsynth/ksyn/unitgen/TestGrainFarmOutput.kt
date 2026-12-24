@@ -19,7 +19,7 @@ package com.softsynth.ksyn.unitgen
 import kotlin.test.Test
 import kotlin.test.assertTrue
 
-class TestGrainFarm : NonRealTimeTestCase() {
+class TestGrainFarmOutput : NonRealTimeTestCase() {
 
     @Test
     fun testAllocationAndGenerate() {

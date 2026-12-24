@@ -115,6 +115,10 @@ class BowedString(
     var autoDisableQuietTime = 0.01
     private var quietFrames = 0
 
+    /** Approximate peak level of the waves on the string. It falls slowly enough to span a low note's period. */
+    internal var level = 0.0f
+        private set
+
     init {
         val maxDelay = ceil(MAX_FRAME_RATE / minFrequency).toInt()
         nutDelay = LagrangeFractionalDelay(maxDelay)
@@ -199,6 +203,8 @@ class BowedString(
             outputs[i] = bridgeFiltered * OUTPUT_GAIN
             peak = max(peak, max(abs(toNut), max(abs(toBridge), abs(excitation))))
         }
+
+        level = max(peak, level * LEVEL_DECAY_PER_BLOCK)
 
         if (autoDisableEnabled) {
             if (activelyBowing) {
@@ -292,6 +298,7 @@ class BowedString(
         bridgeDelay.clear()
         bridgeFilter.clear()
         quietFrames = 0
+        level = 0.0f
     }
 
     companion object {
@@ -317,6 +324,7 @@ class BowedString(
         private const val MAX_FINGER_DAMP_PER_PASS = 0.5f
 
         private const val DENORMAL_OFFSET = 1.0e-18f
+        private const val LEVEL_DECAY_PER_BLOCK = 0.99f
         private const val MAX_LOOP_GAIN = 0.99999
     }
 }
