@@ -104,7 +104,11 @@ class InterpolatingDelay : UnitFilter() {
                 // Calculate fractional index into delay buffer.
                 var readIndex = cur - delayFrames
                 if (readIndex < 0.0f) {
-                    readIndex += nfMinus2
+                    readIndex += numFrames.toFloat()
+                    // A tiny negative index can round up to numFrames, which is the same as zero.
+                    if (readIndex >= numFrames.toFloat()) {
+                        readIndex = 0.0f
+                    }
                 }
                 
                 // setup for interpolation.

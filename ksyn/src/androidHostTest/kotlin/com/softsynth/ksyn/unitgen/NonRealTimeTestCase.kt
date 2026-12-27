@@ -36,7 +36,7 @@ abstract class NonRealTimeTestCase {
         synthesisEngine.stop()
     }
     
-    // Extracted from TestDelay and TestRamps to assist timing logic without sleeping the thread
+    // Extracted from TestRamps to assist timing logic without sleeping the thread
     protected fun checkSleepUntil(time: Double) = runBlocking {
         val targetFrame = (time * synthesisEngine.frameRate).toLong()
         while (synthesisEngine.frameCount < targetFrame) {
