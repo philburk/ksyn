@@ -60,6 +60,10 @@ class KSynInstrumentsPlayer : KSynPlayable() {
     var activeInstrumentIndex by mutableStateOf(0)
     var activeArticulation by mutableStateOf(Articulation.NORMAL)
     var baseMidiNote by mutableIntStateOf(48)
+
+    /** Number of times that the synthesizer has finished changing the preset. */
+    var appliedPresetCount by mutableIntStateOf(0)
+        private set
     
     // Store the selected preset index for each voice so it isn't lost when switching instruments
     val activePresetIndices = mutableStateListOf<Int>().apply {
@@ -96,8 +100,8 @@ class KSynInstrumentsPlayer : KSynPlayable() {
         // Create a new PolyphonicInstrument from the VoiceDescription
         val instrument = activeVoiceDesc.createPolyphonicInstrument(synth, numVoices)
         synth.add(instrument)
-        instrument.usePreset(activePresetIndex)
         polyphonicInstrument = instrument
+        applyPreset()
 
         val outputPort = instrument.getOutputPort()
         val numParts = outputPort.numParts
@@ -109,6 +113,19 @@ class KSynInstrumentsPlayer : KSynPlayable() {
             // Stereo (or more): Connect output 0 to left, output 1 to right
             outputPort.connect(0, lineOut.input, 0)
             outputPort.connect(1, lineOut.input, 1)
+        }
+    }
+
+    /**
+     * Use the active preset. The ports do not change until the synthesizer runs the command,
+     * so [appliedPresetCount] tells the faders when to read the new values.
+     */
+    fun applyPreset() {
+        val instrument = polyphonicInstrument ?: return
+        val presetIndex = activePresetIndex
+        synth.queueCommand {
+            instrument.usePreset(presetIndex)
+            appliedPresetCount++
         }
     }
 
@@ -217,9 +234,7 @@ class KSynInstrumentsScreen : Screen {
                                         text = { Text(name) },
                                         onClick = {
                                             player.activePresetIndex = index
-                                            player.synth.queueCommand {
-                                                player.polyphonicInstrument?.usePreset(index)
-                                            }
+                                            player.applyPreset()
                                             presetMenuExpanded = false
                                         }
                                     )
@@ -342,7 +357,7 @@ class KSynInstrumentsScreen : Screen {
                     if (activeGenerator != null) {
                         UnitGeneratorFaders(
                             unitGenerator = activeGenerator.getUnitGenerator(),
-                            presetKey = player.activePresetIndex,
+                            presetKey = player.appliedPresetCount,
                             modifier = Modifier.fillMaxSize()
                         )
                     }
