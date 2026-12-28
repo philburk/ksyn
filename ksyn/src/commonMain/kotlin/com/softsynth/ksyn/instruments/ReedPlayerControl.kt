@@ -19,7 +19,6 @@ package com.softsynth.ksyn.instruments
 import com.softsynth.ksyn.Synthesizer
 import com.softsynth.ksyn.ports.UnitInputPort
 import com.softsynth.ksyn.ports.UnitOutputPort
-import com.softsynth.ksyn.unitgen.SineOscillator
 import com.softsynth.ksyn.unitgen.UnitGenerator
 import com.softsynth.ksyn.util.PseudoRandom
 import kotlin.math.max
@@ -69,13 +68,7 @@ internal class ReedPlayerControl : UnitGenerator() {
     private var flutterRate = 0.0
     private var flutterDepth = 0.0
 
-    // Modulation fades in after a delay, and then fades out.
-    private var isModulating = false
-    private var delaySeconds = 0.0
-    private var fadeSeconds = 1.0
-    private var fade = 0.0
-
-    private var phase = 0.0
+    private val modulator = DelayedModulator()
     private var modulation = 0.0f
     private var smoothLoudness = 0.0f
     internal val random = PseudoRandom() // internal so that tests can set the seed
@@ -103,7 +96,7 @@ internal class ReedPlayerControl : UnitGenerator() {
     /** Players start a note without vibrato and then add it. */
     fun startVibrato() {
         isVibrato = true
-        startModulation(VIBRATO_DELAY, VIBRATO_FADE)
+        modulator.start(DelayedModulator.VIBRATO_DELAY, DelayedModulator.VIBRATO_FADE)
     }
 
     /**
@@ -115,18 +108,11 @@ internal class ReedPlayerControl : UnitGenerator() {
         isVibrato = false
         flutterRate = rate
         flutterDepth = depth
-        startModulation(0.0, FLUTTER_FADE)
-    }
-
-    private fun startModulation(delay: Double, fadeTime: Double) {
-        isModulating = true
-        delaySeconds = delay
-        fadeSeconds = fadeTime
-        fade = 0.0
+        modulator.start(0.0, FLUTTER_FADE)
     }
 
     fun stopModulation() {
-        isModulating = false
+        modulator.stop()
     }
 
     override fun generate() {
@@ -166,29 +152,14 @@ internal class ReedPlayerControl : UnitGenerator() {
     }
 
     private fun nextModulation(): Float {
-        val blockSeconds = framePeriod * Synthesizer.FRAMES_PER_BLOCK
-        if (!isModulating) {
-            fade = max(0.0, fade - (blockSeconds / FADE_OUT_SECONDS))
-        } else if (delaySeconds > 0.0) {
-            delaySeconds -= blockSeconds
-        } else {
-            fade = min(1.0, fade + (blockSeconds / fadeSeconds))
-        }
-        if (fade <= 0.0) return 0.0f
-
         val rate = if (isVibrato) vibratoRate.getValues()[0].toDouble() else flutterRate
         val depth = if (isVibrato) vibratoDepth.getValues()[0].toDouble() else flutterDepth
-        phase += 2.0 * blockSeconds * rate // from -1.0 to +1.0 for fastSin()
-        while (phase > 1.0) phase -= 2.0
-        return (SineOscillator.fastSin(phase) * depth * fade).toFloat()
+        return modulator.next(framePeriod * Synthesizer.FRAMES_PER_BLOCK, rate, depth)
     }
 
     companion object {
         private const val TONGUE_CLOSE_SECONDS = 0.004
-        private const val VIBRATO_DELAY = 0.25
-        private const val VIBRATO_FADE = 0.5
         private const val FLUTTER_FADE = 0.03
-        private const val FADE_OUT_SECONDS = 0.2
         private const val LOUDNESS_SECONDS = 0.002
 
         /** Fraction of the breath to modulate for each semitone of vibrato. */

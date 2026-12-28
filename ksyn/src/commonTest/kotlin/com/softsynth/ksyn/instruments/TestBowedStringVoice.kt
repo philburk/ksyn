@@ -29,6 +29,8 @@ import com.softsynth.ksyn.voices.PitchedVoice
 import com.softsynth.ksyn.voices.PolyphonicInstrument
 import kotlinx.coroutines.runBlocking
 import kotlin.math.abs
+import kotlin.math.log2
+import kotlin.math.pow
 import kotlin.math.sqrt
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -292,6 +294,204 @@ class TestBowedStringVoice {
         }
         assertTrue(steady > 0.01, "First note should sound, got $steady")
         assertTrue(lowest < steady * 0.6, "Scheduled notes should be separate: $lowest vs $steady")
+        engine.stop()
+    }
+
+    /** Plays one string and measures its vibrato. */
+    private inner class VibratoPlayer(depth: Double, rate: Double = 5.0) {
+        val engine = KSyn.createSynthesizer() as SynthesisEngine
+        val voice = BowedStringVoice()
+        val recorder = Recorder()
+
+        init {
+            engine.start()
+            engine.add(voice)
+            engine.add(recorder)
+            voice.getOutputPort().connect(recorder.input)
+            voice.vibratoDepth.set(depth)
+            voice.vibratoRate.set(rate)
+            recorder.start()
+        }
+
+        fun on(pitch: Double, articulation: Articulation = Articulation.NORMAL) {
+            voice.noteOn(pitch, 0.7, TimeStamp(engine.currentTime), articulation)
+        }
+
+        /** Advance and return the range of the pitch that controls the string. */
+        fun pitchRange(seconds: Double): ClosedFloatingPointRange<Double> = runBlocking {
+            engine.generateNextBuffer() // so that a new note has started
+            var lowest = Double.MAX_VALUE
+            var highest = -Double.MAX_VALUE
+            val endTime = engine.currentTime + seconds
+            while (engine.currentTime < endTime) {
+                engine.generateNextBuffer()
+                val pitch = voice.pitch.getValues()[0].toDouble()
+                lowest = minOf(lowest, pitch)
+                highest = maxOf(highest, pitch)
+            }
+            lowest..highest
+        }
+
+        /** Measure the pitch of the sound using autocorrelation, within two semitones of the expected pitch. */
+        fun soundingPitch(startFrame: Int, numFrames: Int, expected: Double): Double {
+            val samples = recorder.samples
+            fun lagOf(pitch: Double) = engine.frameRate / (440.0 * 2.0.pow((pitch - 69.0) / 12.0))
+            fun correlation(lag: Int): Double {
+                var sum = 0.0
+                for (i in startFrame until startFrame + numFrames) sum += samples[i].toDouble() * samples[i + lag]
+                return sum
+            }
+            val lags = lagOf(expected + 2.0).toInt()..lagOf(expected - 2.0).toInt()
+            val best = lags.maxByOrNull { correlation(it) }!!
+            val before = correlation(best - 1)
+            val peak = correlation(best)
+            val after = correlation(best + 1)
+            val offset = 0.5 * (before - after) / (before - (2.0 * peak) + after)
+            return 69.0 + (12.0 * log2(engine.frameRate / ((best + offset) * 440.0)))
+        }
+    }
+
+    @Test
+    fun testVibratoFadesInAndIsCenteredOnThePitch() {
+        val player = VibratoPlayer(depth = 0.5)
+        player.on(69.0)
+        val early = player.pitchRange(0.2)
+        assertEquals(69.0, early.start, 1.0e-4, "Note should start without vibrato")
+        assertEquals(69.0, early.endInclusive, 1.0e-4, "Note should start without vibrato")
+
+        advance(player.engine, 0.8)
+        val startFrame = player.recorder.samples.size
+        val late = player.pitchRange(0.5)
+        assertEquals(68.5, late.start, 0.02, "Vibrato should go below the pitch")
+        assertEquals(69.5, late.endInclusive, 0.02, "Vibrato should go equally far above the pitch")
+
+        // The sound must follow the control.
+        val rate = player.engine.frameRate
+        val pitches = (0 until 40).map {
+            player.soundingPitch(startFrame + (it * 0.01 * rate).toInt(), (0.01 * rate).toInt(), 69.0)
+        }
+        val width = pitches.max() - pitches.min()
+        assertTrue(width in 0.7..1.2, "String should sound with vibrato, got width $width")
+        assertEquals(69.0, pitches.average(), 0.1, "Vibrato should sound centered on the pitch")
+        player.engine.stop()
+    }
+
+    @Test
+    fun testZeroVibratoDepthIsSteady() {
+        val player = VibratoPlayer(depth = 0.0)
+        player.on(69.0)
+        val range = player.pitchRange(1.5)
+        assertEquals(69.0, range.start, 1.0e-4)
+        assertEquals(69.0, range.endInclusive, 1.0e-4)
+        player.engine.stop()
+    }
+
+    @Test
+    fun testVibratoContinuesOnlyForLegato() {
+        fun widthAfterSecondNote(articulation: Articulation): Double {
+            val player = VibratoPlayer(depth = 0.5)
+            player.on(67.0)
+            advance(player.engine, 1.2)
+            player.on(69.0, articulation)
+            val range = player.pitchRange(0.22)
+            player.engine.stop()
+            return range.endInclusive - range.start
+        }
+        val legato = widthAfterSecondNote(Articulation.LEGATO)
+        val normal = widthAfterSecondNote(Articulation.NORMAL)
+        assertTrue(legato > 0.9, "Vibrato should continue through a slur, got $legato")
+        assertTrue(normal < 0.01, "Vibrato should start again for a new note, got $normal")
+    }
+
+    /** Several players would sound artificial if their vibrato was synchronized. */
+    @Test
+    fun testVibratoRateVariesForEachNote() {
+        val rate = 5.0
+        val limit = rate * BowPlayerControl.VIBRATO_RATE_VARIATION
+
+        /** Measure the rate from the times when the pitch rises through the center. */
+        fun measureRate(player: VibratoPlayer): Double {
+            advance(player.engine, 0.4)
+            val crossings = mutableListOf<Double>()
+            runBlocking {
+                var previous = 0.0
+                val endTime = player.engine.currentTime + 1.5
+                while (player.engine.currentTime < endTime) {
+                    player.engine.generateNextBuffer()
+                    val offset = player.voice.pitch.getValues()[0] - 69.0
+                    if (previous < 0.0 && offset >= 0.0) crossings.add(player.engine.currentTime)
+                    previous = offset
+                }
+            }
+            return (crossings.size - 1) / (crossings.last() - crossings.first())
+        }
+
+        fun assertVaried(rates: List<Double>, message: String) {
+            assertTrue(rates.all { abs(it - rate) < limit + 0.03 }, "$message should be close to $rate, got $rates")
+            // The rates are not seeded, so use a small threshold that random values will almost never miss.
+            assertTrue(rates.max() - rates.min() > limit * 0.01, "$message should vary, got $rates")
+        }
+
+        val players = List(4) { VibratoPlayer(depth = 0.5, rate = rate) }
+        assertVaried(players.map { it.on(69.0); measureRate(it) }, "Rates of different strings")
+        val player = players[0]
+        assertVaried(List(4) { player.on(69.0); measureRate(player) }, "Rates of notes on one string")
+        players.forEach { it.engine.stop() }
+    }
+
+    @Test
+    fun testVibratoPresetsAndAutoDisable() {
+        val engine = KSyn.createSynthesizer() as SynthesisEngine
+        engine.start()
+        val instrument = BowedStringInstrument(engine)
+        engine.add(instrument)
+        instrument.start()
+        val depths = listOf(0.20, 0.18, 0.16, 0.10)
+        val rates = listOf(5.8, 5.5, 5.2, 4.7)
+        for (presetIndex in depths.indices) {
+            instrument.usePreset(presetIndex)
+            assertEquals(depths[presetIndex], instrument.vibratoDepth.get(0).toDouble(), 1.0e-5)
+            assertEquals(rates[presetIndex], instrument.vibratoRate.get(0).toDouble(), 1.0e-5)
+        }
+
+        // The vibrato keeps going after noteOff() but must not keep the voice alive.
+        instrument.usePreset(0)
+        instrument.noteOn(69, 69.0, 0.6, TimeStamp(engine.currentTime), Articulation.NORMAL)
+        advance(engine, 1.0)
+        assertTrue(instrument.stringVoices.any { it.isEnabled })
+        instrument.noteOff(69, TimeStamp(engine.currentTime))
+        instrument.decay.set(0.05)
+        advance(engine, 0.8)
+        assertTrue(instrument.stringVoices.none { it.isEnabled }, "Voice should auto-disable after vibrato")
+        engine.stop()
+    }
+
+    /** The Instrument Library changes the preset in a command while the synthesizer is running. */
+    @Test
+    fun testQueuedPresetChangeReachesTheStrings() {
+        val engine = KSyn.createSynthesizer() as SynthesisEngine
+        engine.start()
+        val instrument = BowedStringInstrument(engine)
+        val recorder = Recorder()
+        engine.add(instrument)
+        engine.add(recorder)
+        instrument.getOutputPort().connect(recorder.input)
+        recorder.start()
+
+        fun assertVibrato(depth: Double, rate: Double) {
+            val voice = instrument.stringVoices.first { it.isEnabled }
+            assertEquals(depth, voice.vibratoDepth.getValues()[0].toDouble(), 1.0e-5)
+            assertEquals(rate, voice.vibratoRate.getValues()[0].toDouble(), 1.0e-5)
+            assertEquals(depth, instrument.vibratoDepth.get(0).toDouble(), 1.0e-5)
+            assertEquals(rate, instrument.vibratoRate.get(0).toDouble(), 1.0e-5)
+        }
+
+        instrument.noteOn(57, 57.0, 0.6, TimeStamp(engine.currentTime), Articulation.NORMAL)
+        advance(engine, 0.1)
+        assertVibrato(0.20, 5.8) // Violin
+        engine.queueCommand { instrument.usePreset(2) }
+        advance(engine, 0.1)
+        assertVibrato(0.16, 5.2) // Cello
         engine.stop()
     }
 

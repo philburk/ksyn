@@ -139,6 +139,12 @@ class BowedStringInstrument private constructor(
     val decay: UnitInputPort = getPortByName("Decay") as UnitInputPort
     val brightness: UnitInputPort = getPortByName("Brightness") as UnitInputPort
 
+    /** Depth of the vibrato in semitones, above and below the pitch of the note. */
+    val vibratoDepth: UnitInputPort = getPortByName("VibratoDepth") as UnitInputPort
+
+    /** Average rate of the vibrato in Hz. Each note is slightly faster or slower. */
+    val vibratoRate: UnitInputPort = getPortByName("VibratoRate") as UnitInputPort
+
     private var activePresetIndex: Int = 0
 
     var useStringPitchZones: Boolean = useStringPitchZones

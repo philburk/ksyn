@@ -43,6 +43,9 @@ import kotlin.math.max
  * If the string is still sounding when a new note starts then the bow stops briefly
  * so that the notes are separate. Use [Articulation.LEGATO] to play without stopping the bow.
  *
+ * Each note starts without vibrato, which then fades in. It is centered on the pitch of the note.
+ * Set [vibratoDepth] to zero to turn it off.
+ *
  * This voice models a single string without an acoustic body resonator. When assembled
  * into a [BowedStringInstrument] (via [getVoiceDescription] / [BowedStringInstrument]),
  * multiple [BowedStringVoice] instances share a single [com.softsynth.ksyn.unitgen.ModalBody]
@@ -50,6 +53,10 @@ import kotlin.math.max
  */
 class BowedStringVoice : Circuit(), PitchedVoice {
 
+    /**
+     * @property vibratoDepth in semitones
+     * @property vibratoRate in Hz, slower for larger instruments
+     */
     internal data class StringPreset(
         val name: String,
         val bodySize: Double,
@@ -59,6 +66,8 @@ class BowedStringVoice : Circuit(), PitchedVoice {
         val resonance: Double,
         val bodyMix: Double,
         val attackScale: Double,
+        val vibratoDepth: Double,
+        val vibratoRate: Double,
         val openStringPitches: DoubleArray,
     )
 
@@ -81,6 +90,12 @@ class BowedStringVoice : Circuit(), PitchedVoice {
     val bowPosition: UnitInputPort
     val decay: UnitInputPort
     val brightness: UnitInputPort
+
+    /** Depth of the vibrato in semitones, above and below the pitch of the note. */
+    val vibratoDepth: UnitInputPort = bowControl.vibratoDepth
+
+    /** Average rate of the vibrato in Hz. Each note is slightly faster or slower. */
+    val vibratoRate: UnitInputPort = bowControl.vibratoRate
 
     private var activePreset = PRESETS[0]
 
@@ -114,7 +129,9 @@ class BowedStringVoice : Circuit(), PitchedVoice {
 
         bowedString.output.connect(outputGain.inputA)
 
+        // Pitch is the sum of the note, the vibrato and any other connections to the port.
         pitch = p2f.input
+        bowControl.pitchOffset.connect(pitch)
         pitch.isValueAdded = true
         addPort(pitch, "Pitch")
 
@@ -131,8 +148,13 @@ class BowedStringVoice : Circuit(), PitchedVoice {
         brightness.setup(bowedString.brightness)
         addPort(brightness, "Brightness")
 
+        addPort(vibratoDepth, "VibratoDepth")
+        addPort(vibratoRate, "VibratoRate")
+
         pitch.setup(0.0, 60.0, 128.0)
         amplitude.setup(0.0, 0.8, 2.0)
+        vibratoDepth.setup(0.0, 0.0, 1.0)
+        vibratoRate.setup(0.1, 5.5, 10.0)
 
         bowedString.setupAutoDisable(this)
 
@@ -160,6 +182,7 @@ class BowedStringVoice : Circuit(), PitchedVoice {
         this.amplitude.set((0.35 + (0.65 * clampedAmp)) * muteAmpScale, timeStamp)
 
         applyMuteOffset(isMuted = articulation == Articulation.MUTE, timeStamp = timeStamp)
+        startVibrato(articulation, timeStamp)
 
         when (articulation) {
             Articulation.PIZZICATO -> triggerPizzicato(clampedAmp, PIZZICATO_AMPLITUDE, timeStamp)
@@ -168,6 +191,17 @@ class BowedStringVoice : Circuit(), PitchedVoice {
                 triggerBowedArticulation(clampedAmp, articulation, timeStamp)
                 changeBow(pitch, articulation, timeStamp)
             }
+        }
+    }
+
+    /**
+     * Add vibrato to the note after a delay, or continue the vibrato if the note is slurred.
+     * It is not stopped by noteOff() because the finger keeps moving while the string rings.
+     */
+    private fun startVibrato(articulation: Articulation, timeStamp: TimeStamp) {
+        bowControl.input.scheduleCommand(timeStamp.time) {
+            val isSlurred = articulation == Articulation.LEGATO && bowedString.level > SOUNDING_LEVEL
+            if (!isSlurred) bowControl.startVibrato()
         }
     }
 
@@ -431,6 +465,8 @@ class BowedStringVoice : Circuit(), PitchedVoice {
         brightness.set(preset.brightness)
         decay.set(preset.decay)
         bowPosition.set(preset.bowPosition)
+        vibratoDepth.set(preset.vibratoDepth)
+        vibratoRate.set(preset.vibratoRate)
     }
 
     companion object {
@@ -474,6 +510,8 @@ class BowedStringVoice : Circuit(), PitchedVoice {
                 resonance = 1.0,
                 bodyMix = 0.75,
                 attackScale = 1.0,
+                vibratoDepth = 0.20,
+                vibratoRate = 5.8,
                 openStringPitches = VIOLIN_OPEN_STRINGS,
             ),
             StringPreset(
@@ -485,6 +523,8 @@ class BowedStringVoice : Circuit(), PitchedVoice {
                 resonance = 1.0,
                 bodyMix = 0.75,
                 attackScale = 1.15,
+                vibratoDepth = 0.18,
+                vibratoRate = 5.5,
                 openStringPitches = VIOLA_OPEN_STRINGS,
             ),
             StringPreset(
@@ -496,6 +536,8 @@ class BowedStringVoice : Circuit(), PitchedVoice {
                 resonance = 1.05,
                 bodyMix = 0.75,
                 attackScale = 1.40,
+                vibratoDepth = 0.16,
+                vibratoRate = 5.2,
                 openStringPitches = CELLO_OPEN_STRINGS,
             ),
             StringPreset(
@@ -507,6 +549,8 @@ class BowedStringVoice : Circuit(), PitchedVoice {
                 resonance = 1.10,
                 bodyMix = 0.75,
                 attackScale = 1.80,
+                vibratoDepth = 0.10,
+                vibratoRate = 4.7,
                 openStringPitches = DOUBLE_BASS_OPEN_STRINGS,
             ),
         )
