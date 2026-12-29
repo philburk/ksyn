@@ -22,15 +22,16 @@ import com.softsynth.ksyn.voices.VoiceDescription
 /**
  * Stock instruments provided with the KSyn distribution.
  *
+ * Like General MIDI, this separates the melodic instruments, which play tunes, from the rhythm
+ * instruments, such as a kick drum. The two lists do not overlap.
+ *
  * @author Phil Burk (C) 2011 Mobileer Inc
  */
 object KSynInstrumentLibrary : InstrumentLibrary {
     private val descriptions = arrayOf(
         BowedStringVoice.getVoiceDescription(),
-        DrumWoodFM.getVoiceDescription(),
         DualOscillatorSynthVoice.getVoiceDescription(),
         MinimalSawVoice.getVoiceDescription(),
-        NoiseHit.getVoiceDescription(),
         PanningSaw.getVoiceDescription(),
         PianoVoice.getVoiceDescription(),
         ReedVoice.getVoiceDescription(),
@@ -38,8 +39,19 @@ object KSynInstrumentLibrary : InstrumentLibrary {
         WaveShapingVoice.getVoiceDescription(),
     )
 
+    private val rhythmDescriptions = arrayOf(
+        DrumVoice.getVoiceDescription(),
+        DrumWoodFM.getVoiceDescription(),
+        NoiseHit.getVoiceDescription(),
+    )
+
+    /** Melodic instruments. */
     override val voiceDescriptions: Array<VoiceDescription>
         get() = descriptions
+
+    /** Rhythm instruments. Each preset is a different drum. */
+    val rhythmVoiceDescriptions: Array<VoiceDescription>
+        get() = rhythmDescriptions
 
     override val name: String
         get() = "KSynInstruments"

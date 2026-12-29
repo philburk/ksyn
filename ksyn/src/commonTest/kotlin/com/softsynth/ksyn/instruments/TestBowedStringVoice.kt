@@ -673,7 +673,7 @@ class TestBowedStringVoice {
     @Test
     fun testAllLibraryInstrumentsPlayScheduledNotes() {
         val silent = mutableListOf<String>()
-        for (desc in KSynInstrumentLibrary.voiceDescriptions) {
+        for (desc in KSynInstrumentLibrary.voiceDescriptions + KSynInstrumentLibrary.rhythmVoiceDescriptions) {
             val engine = KSyn.createSynthesizer() as SynthesisEngine
             engine.start()
             val instrument = desc.createPolyphonicInstrument(engine, 4)
@@ -694,7 +694,7 @@ class TestBowedStringVoice {
 
     @Test
     fun testAllLibraryInstrumentsSpeakInPolyphonicInstrument() {
-        for (desc in KSynInstrumentLibrary.voiceDescriptions) {
+        for (desc in KSynInstrumentLibrary.voiceDescriptions + KSynInstrumentLibrary.rhythmVoiceDescriptions) {
             for (presetIndex in 0 until desc.presetCount) {
                 val engine = KSyn.createSynthesizer() as SynthesisEngine
                 // Match KSynInstrumentsScreen setup order: create instrument before engine.start()

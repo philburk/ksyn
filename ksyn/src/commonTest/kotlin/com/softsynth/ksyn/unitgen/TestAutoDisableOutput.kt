@@ -159,7 +159,7 @@ class TestAutoDisableOutput {
 
     @Test
     fun testOutputIsSteadyAfterLibraryInstruments() {
-        for (desc in KSynInstrumentLibrary.voiceDescriptions) {
+        for (desc in KSynInstrumentLibrary.voiceDescriptions + KSynInstrumentLibrary.rhythmVoiceDescriptions) {
             val engine = (KSyn.createSynthesizer() as SynthesisEngine).apply { start() }
             val instrument = desc.createPolyphonicInstrument(engine, 2)
             val sink = PassThrough()
