@@ -53,7 +53,7 @@ class KSynInstrumentsPlayer : KSynPlayable() {
     val ksynAudioBridge: KSynAudioBridge
     val synth = KSyn.createSynthesizer()
     val lineOut = LineOut()
-    val numVoices = 4
+    val numVoices = 8 // enough for the notes of a piano to overlap
 
     var polyphonicInstrument: PolyphonicInstrument? = null
 

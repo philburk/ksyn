@@ -17,6 +17,7 @@
 package com.softsynth.ksyn.instruments
 
 import com.softsynth.ksyn.Synthesizer
+import com.softsynth.ksyn.dsp.DelayedModulator
 import com.softsynth.ksyn.ports.UnitInputPort
 import com.softsynth.ksyn.ports.UnitOutputPort
 import com.softsynth.ksyn.unitgen.UnitFilter

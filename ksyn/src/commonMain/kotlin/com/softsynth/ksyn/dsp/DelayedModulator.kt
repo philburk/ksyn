@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package com.softsynth.ksyn.instruments
+package com.softsynth.ksyn.dsp
 
 import com.softsynth.ksyn.unitgen.SineOscillator
 import kotlin.math.max

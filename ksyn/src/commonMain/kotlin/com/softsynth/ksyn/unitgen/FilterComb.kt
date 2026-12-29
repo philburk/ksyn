@@ -70,7 +70,10 @@ open class FilterComb(
     val decay = UnitInputPort("Decay", 2.0)
 
     private val fractionalDelay: FractionalDelay
-    private var loopGain = 0.0f
+
+    /** Gain for one trip around the loop. The loop can amplify a signal by at most 1 / (1 - loopGain). */
+    internal var loopGain = 0.0f
+        private set
     private var denormalOffset = DENORMAL_OFFSET
 
     /** Delay of the loop filter at the fundamental, in frames. */
